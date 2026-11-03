@@ -10,6 +10,7 @@
     "test": "vitest run",
     "postinstall": "prisma generate",
     "db:push": "dotenv -e .env.local -e .env -- prisma db push",
+    "db:push:vultr": "dotenv -e .env.vultr.local -- prisma db push",
     "db:seed": "dotenv -e .env.local -e .env -- tsx prisma/seed.ts",
     "sync:catalog": "tsx scripts/sync-catalog.ts",
     "sync:parts": "tsx scripts/sync-parts.ts",

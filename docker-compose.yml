@@ -1,5 +1,5 @@
-# 本機開發：只跑 Postgres + MinIO（Next.js 用 npm run dev）
-# 正式環境請用 Zeabur 部署 Dockerfile，不要用此檔的 app 服務
+# 本機開發：只跑 Postgres + MinIO + Redis（Next.js 用 npm run dev）
+# 正式環境請用 Vultr Compose + 根目錄 Dockerfile，不要用此檔的 app 服務
 
 services:
   db:

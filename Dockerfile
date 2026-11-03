@@ -1,5 +1,5 @@
-# BeyRotate — Zeabur / 任何 Docker 託管（Next.js standalone）
-# Zeabur 會注入 PORT（通常 8080）；本機預設 3000
+# BeyRotate — Vultr / 任何 Docker 託管（Next.js standalone）
+# 託管層注入 PORT（常用 8080）；本機預設 3000
 
 FROM node:20-alpine AS deps
 WORKDIR /app

@@ -4,10 +4,10 @@
 
 | 階段 | 做法 |
 |------|------|
-| **現在** | 本機 Docker（Postgres + MinIO）+ `npm run dev` |
-| **上線** | [Zeabur](https://zeabur.com) 用根目錄 **Dockerfile** 部署 |
+| **現在** | 本機 Docker（Postgres + MinIO + Redis）+ `npm run dev` |
+| **上線** | 共用 Vultr Tokyo VPS（Docker Compose + Caddy），根目錄 **Dockerfile** |
 
-詳細 Zeabur 步驟 → [docs/DEPLOY-ZEABUR.md](./docs/DEPLOY-ZEABUR.md)
+詳細步驟 → [docs/DEPLOY-VULTR.md](./docs/DEPLOY-VULTR.md)
 
 ## 本機開發
 
@@ -32,7 +32,7 @@ npm run dev
 
 `.env.local` 請設 `REDIS_URL=redis://localhost:6379`（搜尋／目錄 API 快取）。產品目錄 `/catalog` 依 **CODE 分組**（如 CX-11 下列各套組、刃體／核輪／軸心），搜尋框支援**下拉建議**。
 
-## 本機測試 Docker 映像（與 Zeabur 相同）
+## 本機測試 Docker 映像（與正式 Dockerfile 相同）
 
 ```bash
 npm run docker:up
@@ -60,9 +60,9 @@ docker run --rm -p 5001:8080 --env-file .env.local -e PORT=8080 beyrotate
 prisma/          # schema、seed
 src/             # Next.js App Router
 scripts/         # sync-catalog、Docker 啟動腳本
-Dockerfile       # Zeabur 建置用
-docker-compose.yml   # 僅本機 DB + MinIO
-docs/DEPLOY-ZEABUR.md
+Dockerfile       # Vultr／任何 Docker 託管建置用
+docker-compose.yml   # 僅本機 DB + MinIO + Redis
+docs/DEPLOY-VULTR.md
 ```
 
 規格見 [SPEC.md](./SPEC.md)。

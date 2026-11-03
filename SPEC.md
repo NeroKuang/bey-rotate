@@ -13,7 +13,7 @@
 - Next.js 16 App Router + TypeScript + Tailwind（`output: standalone`）
 - 資料：**Prisma** + PostgreSQL；本機 **docker compose**（Postgres + MinIO）
 - Auth：NextAuth（Email）
-- 部署：**Zeabur Dockerfile**（見 `docs/DEPLOY-ZEABUR.md`）
+- 部署：**Vultr SP Host** Dockerfile／Compose（見 `docs/DEPLOY-VULTR.md`）
 
 ## 會員
 
