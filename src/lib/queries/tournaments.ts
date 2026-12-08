@@ -96,3 +96,27 @@ export async function fetchPublishedTournaments(opts?: {
   });
   return rows.map(mapTournament);
 }
+
+/** Upcoming published tournaments first, then recent past ones to fill the slot. */
+export async function fetchHomepageTournaments(limit = 6) {
+  const now = new Date();
+  const upcoming = await prisma.tournament.findMany({
+    where: { status: "published", startsAt: { gte: now } },
+    include: tournamentInclude,
+    orderBy: { startsAt: "asc" },
+    take: limit,
+  });
+
+  if (upcoming.length >= limit) {
+    return upcoming.map(mapTournament);
+  }
+
+  const past = await prisma.tournament.findMany({
+    where: { status: "published", startsAt: { lt: now } },
+    include: tournamentInclude,
+    orderBy: { startsAt: "desc" },
+    take: limit - upcoming.length,
+  });
+
+  return [...upcoming, ...past].map(mapTournament);
+}

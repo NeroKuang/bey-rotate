@@ -40,6 +40,9 @@ export async function Header() {
           <Link href="/listings" className="hover:underline">
             市集
           </Link>
+          <Link href="/tournaments" className="hover:underline">
+            賽事
+          </Link>
           <Link href="/catalog" className="hover:underline hidden sm:inline">
             產品目錄／均價
           </Link>

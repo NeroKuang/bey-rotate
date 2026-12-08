@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { ListingCard } from "@/components/listings/listing-card";
+import { TournamentCard } from "@/components/tournaments/tournament-card";
 import { BeyHeroBanner } from "@/components/layout/bey-hero-banner";
 import { BeyEmptyState } from "@/components/layout/bey-empty-state";
 import { sortListings } from "@/lib/listing-sort";
 import { LISTING_TYPES } from "@/lib/constants";
 import { fetchPublicListings } from "@/lib/queries/listings";
+import { fetchHomepageTournaments } from "@/lib/queries/tournaments";
 
 export const revalidate = 60;
 
@@ -14,10 +16,13 @@ export default async function HomePage({
   searchParams: Promise<{ type?: string }>;
 }) {
   const params = await searchParams;
-  const listings = await fetchPublicListings({
-    type: params.type,
-    limit: 36,
-  });
+  const [listings, tournaments] = await Promise.all([
+    fetchPublicListings({
+      type: params.type,
+      limit: 36,
+    }),
+    fetchHomepageTournaments(6),
+  ]);
   const sorted = sortListings(listings, "hot");
 
   return (
@@ -36,8 +41,43 @@ export default async function HomePage({
           <Link href="/catalog" className="bey-btn-secondary">
             產品目錄
           </Link>
+          <Link href="/tournaments" className="bey-btn-secondary">
+            賽事一覽
+          </Link>
         </div>
       </BeyHeroBanner>
+
+      <section className="mb-10">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold">賽事一覽</h2>
+            <p className="text-sm text-zinc-500">對戰賽事、報名資訊與行事曆</p>
+          </div>
+          <div className="flex gap-2 text-sm">
+            <Link href="/tournaments" className="underline">
+              查看全部
+            </Link>
+            <Link href="/tournaments/calendar" className="text-zinc-500 underline">
+              行事曆
+            </Link>
+          </div>
+        </div>
+        {tournaments.length === 0 ? (
+          <BeyEmptyState
+            title="尚無公開賽事"
+            description="主辦人發布後會顯示於此。"
+            action={{ href: "/tournaments", label: "前往賽事頁" }}
+          />
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {tournaments.map((t) => (
+              <TournamentCard key={t.id} tournament={t} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <h2 className="text-lg font-semibold mb-4">最新刊登</h2>
 
       <div className="flex gap-2 mb-4 flex-wrap">
         <FilterChip href="/" label="全部" active={!params.type} />
