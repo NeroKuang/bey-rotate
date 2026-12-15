@@ -1,179 +1,90 @@
-const el = (id) => document.getElementById(id);
-const {
-  parts: PARTS,
+import { btn, el, n, opt } from "./dom.js";
+import {
+  PARTS,
   bladeNames,
-  book,
-  account,
-} = JSON.parse(el("field-data").textContent);
-let s = book.state,
-  version = book.version,
-  queued = null,
-  saving = false,
-  conflict = false;
+  broken,
+  demo,
+  dirty,
+  persist,
+  s,
+  saveWarning,
+  stored,
+} from "./storage.js";
+import {
+  addBout,
+  addFinish,
+  assemblyType,
+  builtInRatchet,
+  collectResults,
+  completeSuggestions,
+  configKey,
+  configMatches,
+  defaultEventRules,
+  endMatch,
+  ensureHomeOrder,
+  exact,
+  fieldsByForm,
+  finalizeLineup,
+  finishLabel,
+  finishOptions,
+  labels,
+  makeFinalScore,
+  matchLabel,
+  nextPick,
+  normalizeSettings,
+  optionLabel,
+  orderSideNames,
+  partIndex,
+  partSuggestions,
+  percent,
+  preferredDeck,
+  reachedTarget,
+  remainingOrder,
+  scoreMatch,
+  selectableSlots,
+  setBans,
+  setupMatch,
+  shiftOrder,
+  shortLabel,
+  singleFinishLabel,
+  slotLabel,
+  startOrder,
+  summarize,
+  uid,
+  undoBout,
+  winLine,
+} from "./rules.js";
+import {
+  ask,
+  buildPreview,
+  configureHome,
+  decorateMatch,
+  emblem,
+  emptyBuilds,
+  openGames,
+  paintGames,
+  practiceSummary,
+  renderGames,
+  renderPair,
+  showBuildStats,
+  showFormat,
+  toast,
+  updateLineup,
+} from "./desk.js";
+import { renderInsights } from "./insights.js";
+let entryLimit = 30,
+  orderOpen = false;
 let edit = null,
   last = null,
   lastSave = 0,
   editingRecord = null,
   deleteArmed = null;
-const uid = () =>
-  globalThis.crypto?.randomUUID?.() || Date.now() + "-" + Math.random();
-function persist() {
-  queued = JSON.stringify(s);
-  flush();
-  return !conflict;
-}
-async function flush() {
-  if (saving || conflict || !queued) return;
-  saving = true;
-  const notice = el("syncNotice");
-  try {
-    while (queued) {
-      const state = queued;
-      queued = null;
-      notice.textContent = "儲存中…";
-      try {
-        const res = await fetch("/field-score", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ account, version, state: JSON.parse(state) }),
-        });
-        if ([401, 403, 409].includes(res.status)) conflict = true;
-        if (!res.ok) throw Error();
-        version++;
-      } catch (error) {
-        queued = queued || state;
-        throw error;
-      }
-    }
-    notice.textContent = "";
-  } catch {
-    notice.textContent = conflict
-      ? "帳號或版本已變更，請重新整理。"
-      : "無法儲存，正在重試。";
-    if (!conflict) setTimeout(flush, 3000);
-  } finally {
-    saving = false;
-  }
-}
-window.addEventListener("beforeunload", (e) => {
-  if (saving || queued) e.preventDefault();
-});
-const btn = (label, fn) => {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = label;
-  b.onclick = fn;
-  return b;
-};
-const n = (tag, val, cls) => {
-  const e = document.createElement(tag);
-  e.textContent = val;
-  if (cls) e.className = cls;
-  return e;
-};
-const opt = (label, val) => new Option(label, val);
-const fieldsByForm = {
-  standard: ["blade", "ratchet", "bit"],
-  cxMetal: ["chip", "metal", "over", "assist", "ratchet", "bit"],
-  cx: ["chip", "main", "assist", "over", "metal", "ratchet", "bit"],
-};
-const labels = {
-  blade: "戰刃",
-  chip: "鎖定紋章",
-  main: "主戰刃",
-  assist: "輔助戰刃",
-  over: "超越戰刃（選填）",
-  metal: "金屬戰刃（選填）",
-  ratchet: "固鎖",
-  bit: "軸心",
-};
-const partIndex = new Map(
-  Object.entries(PARTS).flatMap(([slot, rows]) =>
-    rows.map(([id, name, alias]) => [id, { slot, name, alias }]),
-  ),
-);
-const builtInRatchet = "ratchet|integrated||";
-const integratedBlade = "blade|GlVl||main";
-partIndex.set(builtInRatchet, {
-  slot: "ratchet",
-  name: "一體型（無獨立固鎖）",
-  alias: "一體型",
-});
-const norm = (v) =>
-  String(v || "")
-    .normalize("NFKC")
-    .toLocaleLowerCase();
-const configKey = (ids) =>
-  ids?.length ? JSON.stringify([...ids].sort()) : null;
-function configMatches(q) {
-  const terms = norm(q).replaceAll("／", " ").trim().split(/\s+/);
-  return s.builds.filter((b) =>
-    terms.every((t) =>
-      norm(
-        summarize(b) +
-          " " +
-          b.name +
-          " " +
-          b.parts +
-          " " +
-          (b.partIds || [])
-            .map((i) => {
-              const part = partIndex.get(i);
-              return part
-                ? part.alias + " " + part.name.replace(/[\s\\·⬧]/g, "")
-                : "";
-            })
-            .join(" "),
-      )
-        .replaceAll("\\", "")
-        .includes(t),
-    ),
-  );
-}
-// Display names are keyed by the same four fields as CatalogPart. Keep the saved text for unkeyed history.
-function shortLabel(id, label) {
-  const [type, abbr] = id.split("|");
-  if (type === "ratchet" && id !== builtInRatchet) return abbr;
-  if (type !== "blade") return label;
-  if (id.endsWith("|CX|over") || id.endsWith("|CX|assist")) return abbr;
-  return bladeNames[id] ?? label.replaceAll("\\", "");
-}
-
-function summarize(build) {
-  const ids = build.partIds;
-  if (!ids?.length) return build.parts;
-  const labels = build.parts.split("／");
-  if (labels.length !== ids.length) return build.parts;
-  const shown = ids.map((id, i) => shortLabel(id, labels[i]));
-  if (
-    ids[0].endsWith("|CX|chip") &&
-    bladeNames[ids[0]] &&
-    bladeNames[ids[1]] &&
-    /\|CX\|(main|metal)$/.test(ids[1])
-  ) {
-    shown.splice(0, 2, shown[0] + shown[1]);
-  }
-  return shown.join("／");
-}
-
-function slotLabel(match, side, index) {
-  const parts = match[side][index];
-  if (side !== "home" || !parts) return parts;
-  return summarize({ parts, partIds: match.homePartIds?.[index] });
-}
-
-function optionLabel(id, raw) {
-  const label = shortLabel(id, raw);
-  const code = id.split("|")[1];
-  return norm(code) === norm(label) ? label : label + " · " + code;
-}
-
 let visibleBuilds = 24,
   pendingBuildDelete = null;
-const exact = (r) =>
-  configKey(r.partIds) || JSON.stringify(["legacy", r.name, r.parts]);
 function renderPicker() {
   el("firstBuild").hidden = !!s.builds.length;
+  el("quickSearch").hidden = s.builds.length < 5;
+  if (el("quickSearch").hidden) el("quickBuildQuery").value = "";
   const p = el("picker"),
     b = s.builds.find((x) => x.id === s.selected),
     matches = configMatches(el("quickBuildQuery").value),
@@ -192,6 +103,7 @@ function renderPicker() {
       "；目前配置不會被自動換掉。"
     : "";
   el("won").disabled = el("lost").disabled = !b;
+  practiceSummary(b);
 }
 function renderBuildList() {
   const stats = collectResults(s, "", 0);
@@ -199,7 +111,7 @@ function renderBuildList() {
     shown = configMatches(el("buildQuery").value);
   list.replaceChildren();
   el("buildCount").textContent = shown.length + " 筆配置";
-  if (!shown.length) list.append(n("p", "沒有符合的配置。"));
+  if (!shown.length) emptyBuilds(list);
   for (const b of shown.slice(0, visibleBuilds)) {
     const row = n("div", "", "card configRow");
     const body = n("div", "");
@@ -225,7 +137,7 @@ function renderBuildList() {
         pendingBuildDelete = null;
         el("buildStatus").textContent = persist()
           ? "已刪除配置，舊戰績保留。"
-          : "本次頁面已移除；瀏覽器無法儲存。";
+          : saveWarning;
         update();
       }),
     );
@@ -236,7 +148,10 @@ function renderBuildList() {
           renderBuildList();
         }),
       );
-    row.append(body, actions);
+    const summary = btn("", () => showBuildStats(b));
+    summary.className = "buildSummary";
+    summary.append(emblem(exact(b)), body);
+    row.append(summary, actions);
     list.append(row);
   }
   if (shown.length > visibleBuilds)
@@ -246,71 +161,6 @@ function renderBuildList() {
         renderBuildList();
       }),
     );
-}
-function partSuggestions(slot, raw) {
-  let query = norm(raw).trim();
-  if (slot === "bit")
-    query = query.replace(/\s*(?:的\s*)?軸(?:心)?\s*$/u, "").trim();
-  if (slot === "ratchet") query = query.replace(/^(\d)(\d{2})$/, "$1-$2");
-  if (slot === "bit" && query === "rush") query = "r";
-  if (!query) return [];
-  const terms = query.split(/\s+/),
-    shortCode = slot === "bit" && /^[a-z0-9]{1,3}$/.test(query);
-  const matches = (PARTS[slot] || []).flatMap(([id, label, aliases]) => {
-    const code = norm(id.split("|")[1]),
-      names = [
-        ...new Set(
-          aliases
-            .trim()
-            .split(/\s+/)
-            .slice(1, -1)
-            .filter((s) => norm(s) !== code),
-        ),
-      ].join(" ");
-    const hay = norm(
-        label +
-          " " +
-          aliases +
-          " " +
-          shortLabel(id, label) +
-          " " +
-          label.replace(/[\s\\·⬧]/g, ""),
-      ).replaceAll("\\", ""),
-      rank =
-        code === query
-          ? 0
-          : code.startsWith(query)
-            ? 1
-            : code.includes(query)
-              ? 2
-              : norm(names).startsWith(query)
-                ? 3
-                : 4;
-
-    if (!terms.every((t) => hay.includes(t))) return [];
-    return [
-      {
-        id,
-        label:
-          slot === "bit" && names
-            ? label + " · " + names
-            : optionLabel(id, label),
-        value: shortLabel(id, label),
-        rank,
-      },
-    ];
-  });
-  const relevant = shortCode
-    ? matches.filter(
-        (m) => m.rank <= (matches.some((x) => x.rank <= 2) ? 2 : 3),
-      )
-    : matches;
-  return relevant.sort(
-    (a, b) =>
-      a.rank - b.rank ||
-      a.value.length - b.value.length ||
-      a.value.localeCompare(b.value),
-  );
 }
 let suggestionId = 0;
 function autocomplete(input, parent, items, commit, onInput = () => {}) {
@@ -338,6 +188,7 @@ function autocomplete(input, parent, items, commit, onInput = () => {}) {
     if (!item) return;
     input.value = item.value ?? item.label;
     commit(item);
+    if (input.id.startsWith("search-")) buildPreview();
     close();
   }
   function highlight(next) {
@@ -360,11 +211,14 @@ function autocomplete(input, parent, items, commit, onInput = () => {}) {
     }
     list = input.value.trim()
       ? items(input.value).slice(0, 12)
-      : (PARTS[input.id.slice(7)] || []).map(([id, value]) => ({
-          id,
-          value: shortLabel(id, value),
-          label: optionLabel(id, value),
-        }));
+      : (PARTS[input.id.slice(7)] || [])
+          .slice()
+          .sort(([a], [b]) => Number(!!bladeNames[b]) - Number(!!bladeNames[a]))
+          .map(([id, value]) => ({
+            id,
+            value: shortLabel(id, value),
+            label: optionLabel(id, value),
+          }));
     active = -1;
     input.removeAttribute("aria-activedescendant");
     box.replaceChildren();
@@ -383,6 +237,15 @@ function autocomplete(input, parent, items, commit, onInput = () => {}) {
       box.append(line);
     }
     box.hidden = false;
+    box.scrollTop = 0;
+    const available =
+      (window.visualViewport?.height || innerHeight) +
+      (window.visualViewport?.offsetTop || 0) -
+      input.getBoundingClientRect().bottom;
+    box.classList.toggle(
+      "above",
+      available < 185 && input.getBoundingClientRect().top > 225,
+    );
     input.setAttribute("aria-expanded", "true");
     status.textContent = list.length
       ? list.length + " 個建議"
@@ -393,7 +256,10 @@ function autocomplete(input, parent, items, commit, onInput = () => {}) {
     if (!e.isComposing) show();
   });
   input.addEventListener("compositionend", show);
-  input.addEventListener("focus", show);
+  input.addEventListener("focus", () => {
+    if (input.id.startsWith("search-") && input.value) input.select();
+    show();
+  });
   input.addEventListener("blur", close);
   input.addEventListener("keydown", (e) => {
     if (e.isComposing || e.keyCode === 229) return;
@@ -425,15 +291,22 @@ function syncRatchet() {
     r = document.getElementById("part-ratchet"),
     q = document.getElementById("search-ratchet");
   if (!r || !q) return;
-  if (b?.value === integratedBlade) {
+  const family = assemblyType(b?.value, el("part-bit")?.value);
+  if (family !== "standard") {
+    if (r.value && r.value !== builtInRatchet) r.dataset.normal = r.value;
     r.value = builtInRatchet;
-    q.value = partIndex.get(builtInRatchet).name;
+    q.value =
+      family === "incompatible" ? "不相容" : partIndex.get(builtInRatchet).name;
+    if (family === "incompatible")
+      el("partIssue").textContent =
+        "一體型戰刃無法裝上一體型軸心，請更換其中一項。";
     q.disabled = true;
     q.closeSuggest?.();
   } else {
     if (r.value === builtInRatchet) {
-      r.value = "";
-      q.value = "";
+      r.value = r.dataset.normal || "";
+      q.value = partIndex.get(r.value)?.name || "";
+      delete r.dataset.normal;
     }
     q.disabled = false;
   }
@@ -457,7 +330,12 @@ function renderPartFields(existing = []) {
     q.id = "search-" + slot;
     l.htmlFor = q.id;
     q.type = "search";
-    q.placeholder = "輸入名稱或代號";
+    q.placeholder =
+      {
+        blade: "戰刃、商品編號或整套配置",
+        bit: "例 R 軸、Rush",
+        ratchet: "例 9-60、960",
+      }[slot] || "名稱或代碼";
     q.setAttribute("aria-describedby", "pickerHelp");
     saved.value = existing.find((id) => partIndex.get(id)?.slot === slot) || "";
     q.value = shortLabel(saved.value, partIndex.get(saved.value)?.name || "");
@@ -465,23 +343,47 @@ function renderPartFields(existing = []) {
     q.closeSuggest = autocomplete(
       q,
       wrap,
-      (query) => partSuggestions(slot, query),
+      (query) =>
+        slot === "blade"
+          ? completeSuggestions(query)
+          : partSuggestions(slot, query),
       (item) => {
+        if (item.full) {
+          const ids = item.full.slice();
+          if (
+            item.system !== "standard" &&
+            !ids.some((id) => id.startsWith("bit|"))
+          ) {
+            for (const name of ["ratchet", "bit"]) {
+              const keep = el("part-" + name)?.value;
+              if (keep && keep !== builtInRatchet) ids.push(keep);
+            }
+          }
+          el("partSystem").value = item.system;
+          el("partIssue").textContent = "";
+          renderPartFields(ids);
+          return;
+        }
         saved.value = item.id;
-        if (slot === "blade") syncRatchet();
+        el("partIssue").textContent = "";
+        if (slot === "blade" || slot === "bit") syncRatchet();
       },
       () => {
         saved.value = "";
-        if (slot === "blade") syncRatchet();
+        el("partIssue").textContent = "";
+        if (slot === "blade" || slot === "bit") syncRatchet();
+        buildPreview();
       },
     );
     form.append(wrap);
   }
   syncRatchet();
+  buildPreview();
 }
 function openBuild(b) {
   edit = b?.id || null;
   el("setupForm").hidden = false;
+  el("buildStatus").textContent = "";
   el("partIssue").textContent = "";
   el("legacyBuild").textContent =
     b && !b.partIds?.length ? "原配置：" + b.parts + "，請從選項重選。" : "";
@@ -493,18 +395,20 @@ function openBuild(b) {
       ? "cxMetal"
       : "cx";
   renderPartFields(b?.partIds);
-  el("partSystem").focus();
+  window.scrollTo(0, 0);
+  el("formTitle").tabIndex = -1;
+  el("formTitle").focus({ preventScroll: true });
 }
 function readPartSelection() {
   const fields = fieldsByForm[el("partSystem").value];
+  const family = assemblyType(el("part-blade")?.value, el("part-bit")?.value);
+  if (family === "incompatible") return null;
   const ids = [];
   for (const f of fields) {
     const id = el("part-" + f).value;
-    if (!id && fields !== fieldsByForm.cxMetal && ["over", "metal"].includes(f))
-      continue;
     if (
       partIndex.get(id)?.slot !== f ||
-      (id === builtInRatchet && el("part-blade").value !== integratedBlade)
+      (f === "ratchet" && (id === builtInRatchet) !== (family === "integrated"))
     )
       return null;
     ids.push(id);
@@ -512,9 +416,12 @@ function readPartSelection() {
   return ids;
 }
 function update() {
+  if (!el("log").hidden) renderPicker();
+  if (!el("builds").hidden) renderBuildList();
+  if (!el("stageRoster").hidden) renderMatchPicks();
+  if (el("history").hidden) return;
   renderInsights();
-  renderPicker();
-  renderBuildList();
+  renderGames();
   const f = el("filter"),
     prev = f.value,
     seen = new Map(s.records.map((r) => [exact(r), r]));
@@ -530,8 +437,7 @@ function update() {
     ),
   );
   f.value = seen.has(prev) ? prev : "";
-  history();
-  renderMatchPicks();
+  renderRecordList();
 }
 const displayTime = (t) =>
   t
@@ -566,7 +472,7 @@ function rowsForHistory() {
         [x.opponent, x.memo].some((t) => (t || "").toLowerCase().includes(q))),
   );
 }
-function history() {
+function renderRecordList() {
   const rows = rowsForHistory(),
     wins = rows.filter((r) => r.win).length;
   el("statLabel").textContent = el("outcome").value
@@ -592,7 +498,7 @@ function history() {
     : "試著清除篩選，或先記一局。";
   const dest = el("records");
   dest.replaceChildren();
-  for (const r of rows) {
+  for (const r of rows.slice(0, entryLimit)) {
     const x = n("article", "", "card record");
     const line = n("div", "", "row");
     line.append(
@@ -618,7 +524,7 @@ function history() {
           "p",
           [
             r.opponent ? "對手：" + r.opponent : "",
-            r.finish ? "收尾：" + r.finish : "",
+            r.finish ? "收尾：" + singleFinishLabel(r.finish) : "",
             r.memo ? "備註：" + r.memo : "",
           ]
             .filter(Boolean)
@@ -633,7 +539,7 @@ function history() {
       const d = btn(deleteArmed === r.id ? "確認刪除" : "刪除", () => {
         if (deleteArmed !== r.id) {
           deleteArmed = r.id;
-          history();
+          renderRecordList();
           return;
         }
         s.records = s.records.filter((x) => x.id !== r.id);
@@ -654,13 +560,20 @@ function history() {
         a.append(
           btn("取消", () => {
             deleteArmed = null;
-            history();
+            renderRecordList();
           }),
         );
       x.append(a);
     }
     dest.append(x);
   }
+  if (rows.length > entryLimit)
+    dest.append(
+      btn("顯示更多快記", () => {
+        entryLimit += 30;
+        renderRecordList();
+      }),
+    );
 }
 function editEntry(r) {
   editingRecord = r.id;
@@ -671,7 +584,8 @@ function editEntry(r) {
   el("editMode").value = r.mode || "";
   el("editFinish").value = r.finish || "";
   el("editRecord").hidden = false;
-  el("editOutcome").focus();
+  el("editOutcome").focus({ preventScroll: true });
+  el("editRecord").scrollIntoView({ block: "start" });
 }
 function closeEntry() {
   editingRecord = null;
@@ -695,24 +609,35 @@ el("editRecord").onsubmit = (e) => {
     : "已暫存修正，關閉後可能遺失";
   update();
 };
-for (const f of ["range", "modeFilter", "outcome"]) el(f).onchange = history;
-el("query").oninput = history;
+for (const f of ["range", "modeFilter", "outcome"])
+  el(f).onchange = renderRecordList;
+el("query").oninput = renderRecordList;
 el("clearFilters").onclick = () => {
   for (const f of ["filter", "range", "modeFilter", "outcome", "query"])
     el(f).value = "";
-  history();
+  renderRecordList();
 };
-el("filter").onchange = history;
+el("filter").onchange = renderRecordList;
 el("picker").onchange = (e) => {
   s.selected = e.target.value;
   persist();
   update();
 };
 function tab(id) {
-  if (id === "history" || id === "builds") update();
+  if (!["history", "builds", "matches", "log"].includes(id)) id = "matches";
+  if (id !== "matches" && !el("eventFormWrap").hidden) closeEventSettings();
+
+  document.title =
+    "BeyRotate｜" +
+    { matches: "場邊計分", log: "記一局", history: "戰績", builds: "我的配置" }[
+      id
+    ];
+  el("eventMessage").textContent = "";
+  el("buildStatus").textContent = "";
   if (id === "matches") drawMatches();
   for (const x of ["log", "builds", "history", "matches"])
     el(x).hidden = x !== id;
+  update();
   for (const b of document.querySelectorAll("nav button")) {
     if (b.dataset.tab === id) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
@@ -722,6 +647,7 @@ function tab(id) {
 }
 for (const b of document.querySelectorAll("nav button"))
   b.onclick = () => {
+    if (b.dataset.tab === "matches" && s.draft) matchFocus = true;
     returnTab = null;
     tab(b.dataset.tab);
   };
@@ -788,6 +714,7 @@ function returnFromBuild(saved) {
       (i) => !i.value,
     );
     if (empty) empty.value = s.selected;
+    updateLineup();
   }
   tab(target);
 }
@@ -798,7 +725,10 @@ el("cancelEdit").onclick = () => {
   returnFromBuild(false);
 };
 el("newBuild").onclick = () => openBuild();
-el("partSystem").onchange = () => renderPartFields();
+el("partSystem").onchange = () => {
+  el("partIssue").textContent = "";
+  renderPartFields();
+};
 el("quickBuildQuery").oninput = renderPicker;
 el("buildQuery").oninput = () => {
   visibleBuilds = 24;
@@ -809,7 +739,8 @@ el("setupForm").onsubmit = (e) => {
   e.preventDefault();
   const partIds = readPartSelection();
   if (!partIds) {
-    el("partIssue").textContent = "請從建議選擇必填的零件。";
+    if (!el("partIssue").textContent)
+      el("partIssue").textContent = "請從建議選擇必填的零件。";
     return;
   }
   const parts = partIds
@@ -834,13 +765,13 @@ el("setupForm").onsubmit = (e) => {
   }
   const ok = persist();
   clearForm();
+  if (ok)
+    toast("已儲存 " + summarize(s.builds.find((b) => b.id === s.selected)));
   el("buildQuery").value = "";
   update();
   returnFromBuild(true);
   el("undo").hidden = true;
-  el("buildStatus").textContent = ok
-    ? "已儲存配置"
-    : "已暫存；關閉頁面可能遺失。";
+  el("buildStatus").textContent = ok ? "" : "已暫存；關閉頁面可能遺失。";
 };
 s.matches ??= [];
 s.draft ??= null;
@@ -875,42 +806,8 @@ function closeEvent(item) {
 function eventRefresh(message = "") {
   const ok = persist();
   drawMatches();
-  el("eventMessage").textContent = ok
-    ? message
-    : "瀏覽器無法儲存；關閉頁面可能遺失。";
-}
-const defaultEventRules = {
-  format: "three",
-  size: 3,
-  bans: 0,
-  target: 4,
-  rules: "",
-};
-function presetRules(format) {
-  return {
-    format,
-    size: format.startsWith("five") ? 5 : 3,
-    bans: format === "five" ? 2 : 0,
-    target: 4,
-    rules: "",
-  };
-}
-function normalizeSettings(format, target, size, bans, rules) {
-  if (!matchLabel[format]) throw Error("請選擇有效的賽制。");
-  if (!Number.isInteger(target) || target < 1 || target > 99)
-    throw Error("目標分請填 1 到 99。");
-  if (format !== "limited") return { ...presetRules(format), target };
-  if (
-    !Number.isInteger(size) ||
-    size < 1 ||
-    size > 10 ||
-    !Number.isInteger(bans) ||
-    bans < 0 ||
-    bans >= size
-  )
-    throw Error("Ban 數要比登錄顆數少。");
-  if (!rules.trim()) throw Error("限制賽請至少填一條規則。");
-  return { format, target, size, bans, rules: rules.trim() };
+  if (ok && message) toast(message);
+  el("eventMessage").textContent = "";
 }
 let editingEventId = null,
   attachNewEvent = false;
@@ -953,7 +850,8 @@ function openEventSettings(item = null, attach = false) {
       : "建立賽事";
   el("eventFormMessage").textContent = "";
   settingsVisibility();
-  el("eventName").focus();
+  el("eventName").focus({ preventScroll: true });
+  window.scrollTo(0, 0);
 }
 function closeEventSettings() {
   editingEventId = null;
@@ -961,7 +859,9 @@ function closeEventSettings() {
   el("eventFormWrap").hidden = true;
 }
 function applyEventDefaults() {
-  const d = currentEvent()?.defaults || defaultEventRules;
+  const d =
+    (currentEvent() ? currentEvent().defaults : s.freeDefaults) ||
+    defaultEventRules;
   el("preset").value = d.format;
   applyPreset();
   if (d.format === "limited") {
@@ -971,6 +871,7 @@ function applyEventDefaults() {
   }
   el("matchTarget").value = String(d.target);
   el("matchRules").value = d.rules || "";
+  showFormat();
 }
 el("eventPicker").onchange = (e) => {
   if (s.draft) return;
@@ -1037,7 +938,7 @@ function renderEvent() {
     stats = eventRecord(rows),
     pick = el("eventPicker");
   pick.replaceChildren(
-    opt("未分組 · 自由對戰", ""),
+    opt("自由對戰", ""),
     ...s.events.map((e) =>
       opt(
         e.name +
@@ -1101,6 +1002,7 @@ el("resumeMatch").onclick = () => {
 function resetMatchContext() {
   el("quickHome").value = el("quickAway").value = "";
   el("quickResult").hidden = true;
+  el("quickOpen").textContent = "補登比分";
   el("matchBuildQuery").value = "";
   el("homeSlots").replaceChildren();
   el("awaySlots").replaceChildren();
@@ -1110,12 +1012,6 @@ function resetMatchContext() {
   el("matchContext").open = false;
   matchStep(false, false);
 }
-const matchLabel = {
-  three: "3v3",
-  five: "5v5 Ban 2",
-  fiveOpen: "5v5",
-  limited: "限制賽",
-};
 function renderMatchPicks() {
   el("rosterSearch").hidden = s.builds.length <= 5;
   if (el("rosterSearch").hidden) el("matchBuildQuery").value = "";
@@ -1169,14 +1065,13 @@ function makeSlots() {
   }
   renderMatchPicks();
   const hasBan = Number(el("banSize").value) > 0;
-  el("opponents").open = hasBan;
-  el("opponents").querySelector("summary").textContent = hasBan
-    ? "對手配置（必填）"
-    : "對手配置（選填）";
+  el("opponents").open = false;
+  el("opponents").querySelector("summary").textContent = "對手配置（選填）";
   el("rosterHint").textContent = hasBan
-    ? "先填齊雙方名單，下一步再標記被 Ban 的配置。"
-    : "依順位自動上場，可在記分時換顆。";
-  el("startMatch").textContent = hasBan ? "下一步：標記 Ban" : "開始對戰";
+    ? "下一步按順位選 Ban，對手配置可留白。"
+    : "依順位輪替。選兩個順位可交換順序。";
+  el("startMatch").textContent = hasBan ? "選擇 Ban" : "開始對戰";
+  updateLineup();
 }
 el("deckSize").onchange = makeSlots;
 el("banSize").onchange = makeSlots;
@@ -1190,13 +1085,16 @@ function applyPreset() {
     v === "three"
       ? "每方 3 顆，不設 Ban。"
       : v === "five"
-        ? "每方先登錄 5 顆，再標記各自被 Ban 的 2 顆。"
+        ? "雙方各登錄 5 顆，禁用 2 顆。"
         : v === "fiveOpen"
           ? "每方 5 顆，不設 Ban。"
           : "自訂每方顆數與 Ban 數，記下本場限制。";
   makeSlots();
 }
-el("preset").onchange = applyPreset;
+el("preset").onchange = () => {
+  applyPreset();
+  showFormat();
+};
 function matchStep(roster, focus = true) {
   el("rosterContext").textContent = [
     currentEvent()?.name,
@@ -1205,9 +1103,12 @@ function matchStep(roster, focus = true) {
   ]
     .filter(Boolean)
     .join(" · ");
+  if (roster && el("preset").value === "limited")
+    el("rosterContext").textContent += " · " + el("matchRules").value.trim();
   el("stageSetup").hidden = roster;
   el("stageRoster").hidden = !roster;
   el("setupIssue").textContent = "";
+  updateLineup();
   if (focus) {
     el(roster ? "rosterHeading" : "settingsHeading").focus({
       preventScroll: true,
@@ -1234,55 +1135,26 @@ el("nextMatch").onclick = () => {
     el("matchRules").focus();
     return;
   }
+  el("matchBuildQuery").value = "";
   makeSlots();
   const picks = el("homeSlots").querySelectorAll("select");
-  if ([...picks].every((i) => !i.value) && s.builds.length === picks.length) {
-    picks.forEach((pick, i) => (pick.value = s.builds[i].id));
+  if ([...picks].every((i) => !i.value)) {
+    const preferred = preferredDeck(picks.length);
+    picks.forEach((pick, i) => {
+      pick.dataset.previous = preferred[i]?.id || "";
+    });
+    renderMatchPicks();
   }
   matchStep(true);
 };
 el("backMatch").onclick = () => matchStep(false);
-function setupMatch(format, size, bans, target, rules, home, away) {
-  if (
-    !Number.isInteger(size) ||
-    size < 1 ||
-    size > 10 ||
-    !Number.isInteger(bans) ||
-    bans < 0 ||
-    bans >= size
-  )
-    throw Error("登錄顆數須大於 Ban 數。");
-  if (
-    !matchLabel[format] ||
-    (format === "three" && (size !== 3 || bans !== 0)) ||
-    (format === "five" && (size !== 5 || bans !== 2)) ||
-    (format === "fiveOpen" && (size !== 5 || bans !== 0))
-  )
-    throw Error("要改登錄或 Ban 數請選「限制賽」。");
-  if (format === "limited" && !rules) throw Error("請填寫這場限制賽的規則。");
-  if (
-    home.filter(Boolean).length !== size ||
-    (bans && away.filter(Boolean).length !== size)
-  )
-    throw Error("先填齊必填的名單。");
-  return {
-    id: uid(),
-    format,
-    size,
-    bans,
-    target,
-    rules,
-    home,
-    away,
-    banHome: [],
-    banAway: [],
-    ready: !bans,
-    rounds: [],
-    at: Date.now(),
-  };
-}
 el("newMatch").onsubmit = (e) => {
   e.preventDefault();
+  if (s.draft || currentEvent()?.endedAt) return;
+  if (el("stageRoster").hidden) {
+    (el("quickResult").hidden ? el("nextMatch") : el("quickSave")).click();
+    return;
+  }
   try {
     const home = Array.from(el("homeSlots").querySelectorAll("select")).map(
       (i) => s.builds.find((b) => b.id === i.value),
@@ -1297,6 +1169,13 @@ el("newMatch").onsubmit = (e) => {
     );
     const event = currentEvent();
     if (event?.endedAt) throw Error("這場賽事已結束，請切換或建立新賽事。");
+    const settings = normalizeSettings(
+      el("preset").value,
+      Number(el("matchTarget").value),
+      Number(el("deckSize").value),
+      Number(el("banSize").value),
+      el("matchRules").value,
+    );
     s.draft = setupMatch(
       el("preset").value,
       Number(el("deckSize").value),
@@ -1309,98 +1188,23 @@ el("newMatch").onsubmit = (e) => {
     el("eventMessage").textContent = "";
     matchFocus = true;
     window.scrollTo(0, 0);
+    if (!event) s.freeDefaults = settings;
     s.draft.buildIds = home.map((b) => b.id);
     s.draft.homePartIds = home.map((b) => b?.partIds?.slice() || null);
+    s.preferred ??= {};
+    s.preferred[s.draft.size] = s.draft.buildIds.slice();
     s.draft.eventId = event?.id || null;
     s.draft.matchRound = el("eventRound").value.trim();
     s.draft.opponentName = el("eventOpponent").value.trim();
     const ok = persist();
+    matchStep(false, false);
     drawMatches();
-    if (!ok)
-      el("matchIssue").textContent = "瀏覽器無法儲存；關閉頁面可能遺失。";
+    if (!ok) el("matchIssue").textContent = saveWarning;
   } catch (e) {
     el("setupIssue").textContent = e.message;
   }
 };
-function scoreMatch(m) {
-  return (
-    m.finalScore?.slice() ||
-    m.rounds.reduce(
-      (a, r) => {
-        a[0] += r.side === "home" ? r.points : 0;
-        a[1] += r.side === "away" ? r.points : 0;
-        return a;
-      },
-      [0, 0],
-    )
-  );
-}
-const finishOptions = [
-  ["spin", "旋轉", 1],
-  ["over", "擊飛", 2],
-  ["burst", "爆裂", 2],
-  ["xtreme", "極限", 3],
-];
-const finishLabel = (id) =>
-  finishOptions.find((x) => x[0] === id)?.[1] ||
-  (id === "manual" ? "手動計分" : id === "penalty" ? "裁判判罰／重發" : "");
-const reachedTarget = (m) =>
-  m.target > 0 && Math.max(...scoreMatch(m)) >= m.target;
 let lastMatchTap = { id: null, time: 0 };
-function addBout(m, home, away, side, points, finish = null, replay = false) {
-  if (reachedTarget(m)) throw Error("已達目標分，請存檔或撤銷再記。");
-  if (
-    !m.ready ||
-    !Number.isInteger(home) ||
-    !m.home[home] ||
-    m.banHome.includes(home) ||
-    (!m.away[away] && away !== -1) ||
-    m.banAway.includes(away)
-  )
-    throw Error("請選未被 Ban 的上場配置。");
-  if (
-    !["home", "away", "draw"].includes(side) ||
-    (side !== "draw" &&
-      (!Number.isInteger(points) || points < 1 || points > 99))
-  )
-    throw Error("請填正確的本局得分。");
-  m.rounds.push({
-    home,
-    away,
-    side,
-    points: side === "draw" ? 0 : points,
-    finish,
-    replay,
-  });
-  m.lastPairs = [home, away];
-  m.pendingPair = {};
-}
-function addFinish(m, home, away, side, finish) {
-  const type = finishOptions.find((x) => x[0] === finish);
-  if (!type) throw Error("未知的收尾方式。");
-  addBout(m, home, away, side, type[2], finish);
-}
-function setBans(m, home, away) {
-  if (
-    m.rounds.length ||
-    [home, away].some(
-      (a) =>
-        a.length !== m.bans ||
-        new Set(a).size !== a.length ||
-        a.some((i) => !Number.isInteger(i) || i < 0 || i >= m.size),
-    )
-  )
-    throw Error("請各選 " + m.bans + " 顆被 Ban 的配置。");
-  m.banHome = home;
-  m.banAway = away;
-  m.ready = true;
-}
-function endMatch(m) {
-  const [a, b] = scoreMatch(m);
-  if (!m.ready || a === b || (m.target && Math.max(a, b) < m.target))
-    throw Error("比分平手，或尚未達到設定的目標分。");
-  return a > b ? "勝" : "敗";
-}
 function block(m, full = false) {
   const [a, b] = scoreMatch(m),
     box = n("div", "", "card");
@@ -1466,64 +1270,6 @@ function block(m, full = false) {
   }
   return box;
 }
-const orderSideNames = { home: "我方", away: "對手" };
-function selectableSlots(m, side) {
-  const banned = side === "home" ? m.banHome : m.banAway;
-  return m[side].flatMap((v, i) => (v && !banned.includes(i) ? [i] : []));
-}
-function remainingOrder(m, side) {
-  const plan = m.lineup?.[side];
-  if (!plan) return [];
-  const available = new Set(selectableSlots(m, side)),
-    ordered = plan.slots.filter((i) => available.has(i)),
-    used = new Set();
-  for (const round of m.rounds.slice(plan.start)) {
-    if (round.side === "draw" || round.replay || !ordered.includes(round[side]))
-      continue;
-    used.add(round[side]);
-    if (side === "home" && used.size === ordered.length) used.clear();
-  }
-  return ordered.filter((i) => !used.has(i));
-}
-function ensureHomeOrder(m) {
-  m.lineup ??= {};
-  m.lineup.home ??= { start: 0, slots: m.home.map((_, i) => i) };
-}
-function startOrder(m, side) {
-  m.lineup ??= {};
-  m.lineup[side] = { start: m.rounds.length, slots: selectableSlots(m, side) };
-  if (m.pendingPair) delete m.pendingPair[side];
-}
-function shiftOrder(m, side, slot, direction) {
-  const pending = remainingOrder(m, side),
-    at = pending.indexOf(slot),
-    to = at + direction;
-  if (at < 0 || to < 0 || to >= pending.length) return false;
-  const all = m.lineup[side].slots,
-    i = all.indexOf(slot),
-    j = all.indexOf(pending[to]);
-  [all[i], all[j]] = [all[j], all[i]];
-  if (m.pendingPair) delete m.pendingPair[side];
-  return true;
-}
-function nextPick(m, side) {
-  const available = selectableSlots(m, side),
-    pending = m.pendingPair?.[side],
-    last = m.rounds.at(-1),
-    idx = side === "home" ? 0 : 1;
-  if (
-    Number.isInteger(pending) &&
-    (available.includes(pending) ||
-      (side === "away" && pending === -1 && !m.bans))
-  )
-    return pending;
-  if ((last?.side === "draw" || last?.replay) && available.includes(last[side]))
-    return last[side];
-  if (m.lineup?.[side]) return remainingOrder(m, side)[0] ?? -1;
-  const old = m.lastPairs?.[idx];
-  return available.includes(old) ? old : -1;
-}
-let orderOpen = false;
 function orderPanel(m, refresh) {
   const details = n("details", "");
   details.open = orderOpen;
@@ -1625,55 +1371,18 @@ function drawMatches() {
   const { item, rows } = renderEvent();
   el("newMatch").hidden = !!m || !!item?.endedAt;
   syncMatchMode();
-  const previous = s.matches.find((row) => row.buildIds?.length);
-  const reuse = el("reuseDeck");
-  reuse.hidden =
-    !!m ||
-    !!item?.endedAt ||
-    !previous ||
-    previous.buildIds.length !== (item?.defaults || defaultEventRules).size ||
-    !previous.buildIds.every((id, index) =>
-      s.builds.some(
-        (b) =>
-          b.id === id &&
-          configKey(b.partIds) === configKey(previous.homePartIds?.[index]),
-      ),
-    );
-  reuse.onclick = () => {
-    resetMatchContext();
-    makeSlots();
-    const picks = el("homeSlots").querySelectorAll("select");
-    previous.buildIds.forEach((id, i) => {
-      picks[i].dataset.previous = id;
-    });
-    renderMatchPicks();
-    el("awaySlots")
-      .querySelectorAll("input")
-      .forEach((input) => (input.value = ""));
-    matchStep(true);
-    if (!Number(el("banSize").value)) el("newMatch").requestSubmit();
-  };
-  el("matchArchiveTitle").hidden = !rows.length;
-  const live = m?.ready && matchFocus;
-  for (const past of live ? [] : rows) {
-    const det = n("details", "");
-    det.append(
-      n(
-        "summary",
-        [
-          past.matchRound,
-          past.opponentName,
-          matchLabel[past.format],
-          past.outcome + " " + scoreMatch(past).join(" : "),
-          displayTime(past.at),
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      ),
-      block(past, true),
-    );
-    det.append(window.archiveActions(past));
-    archive.append(det);
+  configureHome(m, item);
+  el("matchArchiveTitle").hidden = true;
+  if (!m?.ready || !matchFocus) {
+    paintGames(archive, rows.slice(0, 4));
+    el("matchArchiveTitle").hidden = !rows.length;
+    el("matchArchiveTitle").textContent = item ? "本賽事紀錄" : "近期對戰";
+    if (rows.length > 4)
+      archive.append(
+        btn("查看全部 " + rows.length + " 場", () =>
+          openGames(item?.id || "free"),
+        ),
+      );
   }
   if (!m) return;
   ensureHomeOrder(m);
@@ -1690,7 +1399,7 @@ function drawMatches() {
   );
   if (m.ready)
     mast.append(
-      btn("回賽事", () => {
+      btn("暫停", () => {
         matchFocus = false;
         drawMatches();
         window.scrollTo(0, 0);
@@ -1707,6 +1416,7 @@ function drawMatches() {
       col.append(n("span", side), n("strong", String(v)));
       score.append(col);
     }
+    score.setAttribute("aria-live", "polite");
     box.append(
       score,
       n(
@@ -1733,7 +1443,7 @@ function drawMatches() {
     drawMatches();
     if (!ok) {
       const message = el("matchIssue") || el("setupIssue");
-      message.textContent = "瀏覽器無法儲存；關閉頁面可能遺失。";
+      message.textContent = saveWarning;
     }
   };
   if (!m.ready) {
@@ -1760,12 +1470,20 @@ function drawMatches() {
           persist();
         };
         checks.push(c);
-        l.append(c, n("span", slotLabel(m, side, i)));
+        const content = n("span", "");
+        const value = slotLabel(m, side, i);
+        const [title, ...spec] = (value || "").split("／");
+        content.append(
+          n("strong", i + 1 + " 號" + (title ? " · " + title : "")),
+        );
+        if (spec.length) content.append(n("small", spec.join(" · ")));
+        l.append(c, content);
         col.append(l);
       });
       choices.push(checks);
       grid.append(col);
     }
+    grid.style.setProperty("--rows", m.size + 1);
     const confirm = btn("確認 Ban 名單", () => {
       try {
         setBans(
@@ -1785,7 +1503,6 @@ function drawMatches() {
     const change = n("details", "", "quickSwitch");
     change.append(n("summary", "換顆／對手"));
     const own = choose(change, "更換本局我方配置", [
-      ["選擇配置", -1],
       ...selectableSlots(m, "home").map((i) => [slotLabel(m, "home", i), i]),
     ]);
     const rival = choose(change, "本局對手上場", [
@@ -1812,7 +1529,8 @@ function drawMatches() {
           showCurrent();
           change.open = false;
         }
-        if (!persist()) issue.textContent = "瀏覽器無法保存這次選擇。";
+        renderPair(current, m, Number(own.value), Number(rival.value));
+        if (!persist()) issue.textContent = saveWarning;
       };
     }
     function showCurrent() {
@@ -1822,6 +1540,7 @@ function drawMatches() {
         : "尚未選擇";
     }
     showCurrent();
+    renderPair(current, m, Number(own.value), Number(rival.value));
     const lastRound = m.rounds.at(-1);
     const stamp = n(
       "div",
@@ -1850,6 +1569,7 @@ function drawMatches() {
         lastMatchTap = { id: m.id, time: now };
         orderOpen = false;
         refresh();
+        window.scrollTo(0, 0);
       } catch (e) {
         issue.textContent = e.message;
       }
@@ -1861,11 +1581,15 @@ function drawMatches() {
     };
     const saveMatch = btn("儲存整場", () => {
       try {
+        if (s.draft !== m) return;
         m.outcome = endMatch(m);
+        finalizeLineup(m);
         s.matches.unshift(m);
         s.draft = null;
         resetMatchContext();
         refresh();
+        if (!dirty && !broken)
+          toast("已儲存整場　" + scoreMatch(m).join(" : ") + "　" + m.outcome);
         window.scrollTo(0, 0);
       } catch (e) {
         issue.textContent = e.message;
@@ -1917,11 +1641,7 @@ function drawMatches() {
     }
     const controls = n("div", "", "liveTools");
     const undo = btn("撤銷上筆", () => {
-      m.rounds.pop();
-      m.pendingPair = {};
-      m.lastPairs = m.rounds.length
-        ? [m.rounds.at(-1).home, m.rounds.at(-1).away]
-        : null;
+      undoBout(m);
       lastMatchTap = { id: null, time: 0 };
       refresh();
     });
@@ -1973,8 +1693,15 @@ function drawMatches() {
     more.append(review);
     if (!m.target) more.append(saveMatch);
     more.append(
-      btn("放棄這場", () => {
-        if (window.confirm("放棄這場未完成的對戰？")) {
+      btn("放棄這場", async () => {
+        if (
+          await ask(
+            "放棄這場？",
+            "本場尚未儲存，已記的分數會一併移除。",
+            "放棄對戰",
+            true,
+          )
+        ) {
           s.draft = null;
           resetMatchContext();
           refresh();
@@ -1986,8 +1713,15 @@ function drawMatches() {
   if (!m.ready)
     box.append(
       issue,
-      btn("放棄這場", () => {
-        if (window.confirm("放棄這場未完成的對戰？")) {
+      btn("放棄這場", async () => {
+        if (
+          await ask(
+            "放棄這場？",
+            "本場尚未儲存，已記的分數會一併移除。",
+            "放棄對戰",
+            true,
+          )
+        ) {
           s.draft = null;
           resetMatchContext();
           refresh();
@@ -1995,45 +1729,14 @@ function drawMatches() {
       }),
     );
   where.append(box);
-}
-function makeFinalScore(
-  format,
-  target,
-  home,
-  away,
-  eventId,
-  round,
-  opponent,
-  rules,
-) {
-  if (
-    !matchLabel[format] ||
-    [home, away].some((v) => !Number.isInteger(v) || v < 0 || v > 999) ||
-    home === away
-  )
-    throw Error("請輸入雙方不同的非負整數比分。");
-  if (target && Math.max(home, away) < target)
-    throw Error("比分還沒到設定的目標分。");
-  return {
-    id: uid(),
-    at: Date.now(),
-    format,
-    target,
-    eventId,
-    matchRound: round,
-    opponentName: opponent,
-    rules,
-    finalScore: [home, away],
-    outcome: home > away ? "勝" : "敗",
-    home: [],
-    away: [],
-    banHome: [],
-    banAway: [],
-    rounds: [],
-  };
+  decorateMatch(box, m);
 }
 el("quickOpen").onclick = () => {
   el("quickResult").hidden = !el("quickResult").hidden;
+  el("quickOpen").textContent = el("quickResult").hidden
+    ? "補登比分"
+    : "取消補登";
+  el("setupIssue").textContent = "";
   if (!el("quickResult").hidden) el("quickHome").focus();
 };
 el("quickSave").onclick = () => {
@@ -2064,11 +1767,13 @@ el("quickSave").onclick = () => {
       format === "limited" ? el("matchRules").value.trim() : "",
     );
     Object.assign(m, settings);
+    if (!currentEvent()) s.freeDefaults = settings;
     s.matches.unshift(m);
     el("quickHome").value = "";
     el("quickAway").value = "";
     resetMatchContext();
     eventRefresh("已儲存 " + scoreMatch(m).join(" : ") + "（只記比分）");
+    window.scrollTo(0, 0);
   } catch (e) {
     el("setupIssue").textContent = e.message;
   }
@@ -2096,7 +1801,29 @@ wireConfigSearch("buildQuery", () => {
 wireConfigSearch("matchBuildQuery", () => renderMatchPicks());
 window.addEventListener("DOMContentLoaded", () => {
   applyEventDefaults();
-  update();
-  drawMatches();
   tab("matches");
+  el("startup").hidden = true;
+  if (demo && stored === null && !s.draft && s.builds.length >= 3) {
+    el("nextMatch").click();
+    el("newMatch").requestSubmit();
+  }
 });
+
+export {
+  block,
+  choose,
+  closeEventSettings,
+  createFor,
+  currentEvent,
+  displayTime,
+  drawMatches,
+  editEntry,
+  eventMatches,
+  matchFocus,
+  readPartSelection,
+  renderBuildList,
+  renderMatchPicks,
+  resetMatchContext,
+  tab,
+  update,
+};

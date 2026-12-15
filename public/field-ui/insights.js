@@ -1,68 +1,14 @@
-// Derive every statistic from saved snapshots, so corrections and deletes take effect immediately.
-function collectResults(book, scope, since) {
-  const groups = new Map();
-  function group(build) {
-    const key = exact(build);
-    if (!groups.has(key))
-      groups.set(key, {
-        label: summarize(build),
-        rows: [],
-        current: false,
-        wins: 0,
-      });
-    return groups.get(key);
-  }
-  for (const b of book.builds) group(b).current = true;
-  function add(build, result) {
-    const entry = group(build);
-    if (since && (!result.at || result.at < since)) return;
-    entry.rows.push(result);
-    if (result.win) entry.wins++;
-  }
-  for (const record of book.records) {
-    if (record.id === "example" || (scope && scope !== "single")) continue;
-    add(record, record);
-  }
-  for (const match of book.matches) {
-    if (
-      match.finalScore ||
-      (scope && scope !== "match" && scope !== "event:" + match.eventId)
-    )
-      continue;
-    for (const round of [...match.rounds].reverse()) {
-      if (
-        round.replay ||
-        round.finish === "penalty" ||
-        !["home", "away"].includes(round.side)
-      )
-        continue;
-      const parts = match.home[round.home];
-      if (!parts || match.banHome.includes(round.home)) continue;
-      add(
-        { parts, name: parts, partIds: match.homePartIds?.[round.home] },
-        {
-          at: match.at,
-          win: round.side === "home",
-          finish: finishLabel(round.finish),
-          opponent: match.away[round.away],
-          match,
-        },
-      );
-    }
-  }
-  for (const g of groups.values()) {
-    g.rows.sort((a, b) => (b.at || 0) - (a.at || 0));
-    g.rate = g.rows.length ? g.wins / g.rows.length : -1;
-  }
-  return groups;
-}
-function winLine(g) {
-  if (!g.rows.length) return "尚未出戰";
-  return g.wins + " 勝 " + (g.rows.length - g.wins) + " 敗";
-}
-function percent(g) {
-  return g.rows.length ? Math.round(g.rate * 100) + "%" : "—";
-}
+import { btn, el, n, opt } from "./dom.js";
+import {
+  collectResults,
+  percent,
+  singleFinishLabel,
+  winLine,
+} from "./rules.js";
+import { emblem, showInsight } from "./desk.js";
+import { displayTime, editEntry } from "./score.js";
+import { editMatch } from "./archive.js";
+import { s } from "./storage.js";
 function breakdown(g) {
   const card = n("details", "", "performance");
   const summary = n("summary", "");
@@ -76,7 +22,8 @@ function breakdown(g) {
     ),
   );
   const right = n("div", percent(g), "rate");
-  summary.append(left, right);
+  summary.append(emblem(g.key), left, right);
+  card.dataset.key = g.key;
   if (g.rows.length) {
     const track = n("div", "", "track");
     const bar = n("div", "");
@@ -89,15 +36,32 @@ function breakdown(g) {
     card.append(n("p", "所選範圍內沒有已記勝敗的單局。"));
     return card;
   }
+  if (g.rows.length < 10)
+    card.append(n("p", "樣本未滿 10 局，勝率僅供參考。", "tip"));
   const recent = g.rows.slice(0, 10);
   const streak = n("div", "", "streak");
   for (const r of recent)
     streak.append(n("span", r.win ? "勝" : "敗", r.win ? "win" : "bad"));
   card.append(n("small", "近 " + recent.length + " 局 · 左側最新"), streak);
+  const scored = g.rows.filter((r) => r.match);
+  if (scored.length) {
+    const pts = scored.reduce((a, r) => a + (r.win ? r.points : -r.points), 0);
+    card.append(
+      n(
+        "p",
+        "整場逐局 " +
+          scored.length +
+          " 局 · 淨得分 " +
+          (pts > 0 ? "+" : "") +
+          pts,
+        "pointDiff",
+      ),
+    );
+  }
+  card.append(n("h3", "收尾分析"));
   const counts = new Map();
-  const names = { 旋轉勝負: "旋轉", 擊飛出場: "擊飛", 極限擊飛: "極限" };
   for (const r of g.rows) {
-    const label = names[r.finish] || r.finish || "未填";
+    const label = singleFinishLabel(r.finish) || "未填";
     const pair = counts.get(label) || [0, 0];
     pair[r.win ? 0 : 1]++;
     counts.set(label, pair);
@@ -136,9 +100,11 @@ function breakdown(g) {
     for (const r of g.rows) {
       const label = [
         displayTime(r.at),
-        r.match ? r.match.opponentName || "整場" : "單局",
+        r.match
+          ? (r.match.opponentName || "整場") + " 第" + (r.roundIndex + 1) + "筆"
+          : "單局",
         r.opponent,
-        r.finish,
+        singleFinishLabel(r.finish),
         r.win ? "勝" : "敗",
       ]
         .filter(Boolean)
@@ -147,7 +113,7 @@ function breakdown(g) {
         btn(label, () => {
           if (r.match) editMatch(r.match);
           else {
-            el("singleHistory").open = true;
+            showInsight("entries");
             editEntry(r);
             el("editRecord").scrollIntoView();
           }
@@ -205,3 +171,5 @@ function renderInsights() {
 }
 for (const id of ["days", "scope", "sortStats"])
   el(id).onchange = renderInsights;
+
+export { renderInsights };

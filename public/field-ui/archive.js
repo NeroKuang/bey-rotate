@@ -1,15 +1,44 @@
+import { broken, dirty, persist, s } from "./storage.js";
+import {
+  choose,
+  closeEventSettings,
+  currentEvent,
+  displayTime,
+  drawMatches,
+  eventMatches,
+  resetMatchContext,
+  update,
+} from "./score.js";
+import { btn, el, n } from "./dom.js";
+import { ask, toast } from "./desk.js";
+import {
+  addBout,
+  endMatch,
+  finalizeLineup,
+  finishOptions,
+  makeFinalScore,
+  scoreMatch,
+  selectableSlots,
+  slotLabel,
+} from "./rules.js";
 function archiveChanged(message) {
   persist();
   drawMatches();
   update();
-  el("eventMessage").textContent = message;
+  el("eventMessage").textContent = "";
+  if (!dirty && !broken) toast(message);
 }
-el("removeEvent").onclick = () => {
+el("removeEvent").onclick = async () => {
   const event = currentEvent();
   if (
     !event ||
     s.draft ||
-    !confirm("刪除「" + event.name + "」？所有對戰會保留在「未分組」。")
+    !(await ask(
+      "刪除「" + event.name + "」？",
+      "對戰紀錄會保留在自由對戰。",
+      "刪除賽事",
+      true,
+    ))
   )
     return;
   for (const match of eventMatches(event.id)) match.eventId = null;
@@ -17,7 +46,7 @@ el("removeEvent").onclick = () => {
   s.selectedEvent = "";
   closeEventSettings();
   resetMatchContext();
-  archiveChanged("賽事已刪除，對戰已移至未分組。");
+  archiveChanged("賽事已刪除，對戰已移至自由對戰。");
 };
 el("reopen").onclick = () => {
   const event = currentEvent();
@@ -26,15 +55,16 @@ el("reopen").onclick = () => {
   resetMatchContext();
   archiveChanged("賽事已重新開放。");
 };
-window.archiveActions = function archiveActions(match) {
+function archiveActions(match) {
   const actions = n("div", "", "actions");
-  const remove = btn("刪除對戰", () => {
+  const remove = btn("刪除對戰", async () => {
     if (
-      !confirm(
-        "刪除這場 " +
-          scoreMatch(match).join(" : ") +
-          " 和所有逐局紀錄？勝率會重新計算。",
-      )
+      !(await ask(
+        "刪除 " + scoreMatch(match).join(" : ") + " 這場對戰？",
+        "逐局紀錄也會刪除，配置勝率會重新計算。",
+        "刪除對戰",
+        true,
+      ))
     )
       return;
     s.matches = s.matches.filter((m) => m.id !== match.id);
@@ -46,7 +76,7 @@ window.archiveActions = function archiveActions(match) {
     remove,
   );
   return actions;
-};
+}
 function editMatch(original) {
   const match = structuredClone(original);
   const dialog = el("matchEditor"),
@@ -57,7 +87,7 @@ function editMatch(original) {
   issue.setAttribute("role", "alert");
   form.append(title);
   const event = choose(form, "所屬賽事", [
-    ["未分組", ""],
+    ["自由對戰", ""],
     ...s.events.map((e) => [e.name + " · " + displayTime(e.at), e.id]),
   ]);
   event.value = match.eventId || "";
@@ -227,6 +257,7 @@ function editMatch(original) {
       match.opponentName = opponent.value.trim();
       match.eventId = event.value || null;
       Object.assign(original, match);
+      finalizeLineup(original);
       dialog.close();
       archiveChanged("已修正對戰與配置勝率。");
     } catch (error) {
@@ -234,4 +265,7 @@ function editMatch(original) {
     }
   };
   dialog.showModal();
+  dialog.scrollTop = 0;
 }
+
+export { archiveActions, editMatch };

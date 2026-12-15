@@ -1,8 +1,18 @@
 # 場邊戰績的台灣名稱
 
-以 [Go-Shoot 出廠組合](https://go-shoot.github.io/x/db/prod-beys.json) 對應產品編號、[整體戰刃](https://go-shoot.github.io/x/db/part-blade.json)與 [CX 分件](https://go-shoot.github.io/x/db/part-blade-divided.json)的識別碼。組合包內的每顆陀螺分開核對。CX 的分件標籤由完整品名對應到各自槽位，例「帝王威能」對應 Em 鎖定紋章與 Mg 主戰刃。商品頁確認的是完整品名。分件欄位用語參照 [CX-19-01 圖鑑](https://beybladeai.com/parts/combos/CX-19-01/)，輔助戰刃、超越戰刃與軸心顯示代碼。
+以 [Go-Shoot 出廠組合](https://go-shoot.github.io/x/db/prod-beys.json) 對應產品編號、[整體戰刃](https://go-shoot.github.io/x/db/part-blade.json)與 [CX 分件](https://go-shoot.github.io/x/db/part-blade-divided.json)的識別碼。組合包內的每顆陀螺分開核對。CX 的分件標籤由完整品名對應到各自槽位，例「帝王威能」對應 Em 鎖定紋章與 Mg 主要戰刃。商品頁確認的是完整品名。分件欄位用語參照 [CX-19-01 圖鑑](https://beybladeai.com/parts/combos/CX-19-01/)，輔助戰刃、超越戰刃與軸心顯示代碼。
 
 可用產品編號、完整品名或目錄舊稱搜尋戰刃。CX 會列出該欄位的對應分件。未收錄的零件沿用目錄名稱或識別碼。新增對照時，請同時核對零件類型、縮寫、系列與槽位，並更新 `src/lib/catalog/field-tw-data.json`。
+
+## 一體型零件
+
+[TAKARA TOMY 的 UX 擴張戰刃說明](https://beyblade.takaratomy.co.jp/beyblade-x/help/noratchet/) 指出此類戰刃不可加裝固鎖或一體型軸心。場邊辨識 [榮耀武神](https://beyblade.takaratomy.co.jp/beyblade-x/lineup/ux20.html)、[野牛豪勇](https://beybladehub.app/parts/combos/UX-00-bison-db) 及 [Op 與 Tr 軸心](https://beybladewiki.com/ja/toys/parts/x/ratchet-integrated-bit)。一體型配置使用專用識別碼，不新增商城零件，也不更改舊戰績。
+
+## 比賽用語
+
+[繁中規則第 12 版，第 1、5 頁（圖鑑站轉載）](https://beybladeai.com/rules/beyblade-x-rules-v12-2026.pdf#page=5) 使用鋼鐵戰刃、主要戰刃、固鎖輪盤和軸心。場邊保留「固鎖」簡稱，收尾鍵以迴轉、擊飛、爆裂、極限呈現，分值同 [TAKARA TOMY 亞洲規則](https://beyblade.takaratomy.co.jp/beyblade-x/_image/regulation_en.pdf#page=2)。舊單局的「旋轉勝負」仍會計入迴轉。超越戰刃採第 1 頁拆件清單的稱法。
+
+[麗嬰 APP 兌換頁](<https://shop.funbox.com.tw/pages/%E6%88%B0%E9%AC%A5%E9%99%80%E8%9E%BA-app%E5%85%8C%E6%8F%9B%E8%AA%AA%E6%98%8E>) 另有「天蠍長矛」同名限定版。零件對照保留原 UX-14 的來源。復刻與聯名零件的地區稱呼可能不同，搜尋保留下方名稱與目錄別名。
 
 ## 麗嬰 Funbox 商品與公告
 
@@ -16,6 +26,9 @@
 | UX-09 | SmSb | 武士星劍 | [shop.funbox.com.tw](<https://shop.funbox.com.tw/products/bb93953>) |
 | UX-10 | KnMl | 騎士圓甲 | [shop.funbox.com.tw](<https://shop.funbox.com.tw/products/bb93954>) |
 | UX-13 | GlRc | 魔像奇岩 | [shop.funbox.com.tw](<https://shop.funbox.com.tw/products/bb93957>) |
+| CX-00 | Bc.An.B | 雄鹿戰角 | [shop.funbox.com.tw](<https://shop.funbox.com.tw/pages/%E6%88%B0%E9%AC%A5%E9%99%80%E8%9E%BA-app%E5%85%8C%E6%8F%9B%E8%AA%AA%E6%98%8E>) |
+| CX-00 | Kr.Wr.S | 海怪扭擺 | [shop.funbox.com.tw](<https://shop.funbox.com.tw/pages/%E6%88%B0%E9%AC%A5%E9%99%80%E8%9E%BA-app%E5%85%8C%E6%8F%9B%E8%AA%AA%E6%98%8E>) |
+| CX-00 | Hr.Ft.R | 黃蜂要塞 | [shop.funbox.com.tw](<https://shop.funbox.com.tw/pages/%E6%88%B0%E9%AC%A5%E9%99%80%E8%9E%BA-app%E5%85%8C%E6%8F%9B%E8%AA%AA%E6%98%8E>) |
 
 ## 台版通路與圖鑑參考
 
@@ -89,3 +102,40 @@
 | UX-19 | BlGr | 子彈獅鷲 | [tw.buy.yahoo.com](<https://tw.buy.yahoo.com/gdsale/gdsale.asp?act=ACT241002010&gdid=12169083&hpp=ACT241002010&sw=d05816e4263b4c22>) |
 | UX-20 | GlVl | 榮耀武神 | [24h.pchome.com.tw](<https://24h.pchome.com.tw/prod/DEASR1-B900K8AYJ>) |
 | UX-21 | HlNt | 惡魔幽冥 | [www.momoshop.com.tw](<https://www.momoshop.com.tw/TP/TP0010136/goodsDetail/TP00101360000207>) |
+| CX-00 | Vl.Vl.S | 戰神伏特 | [beybladexwiki.com](<https://beybladexwiki.com/zh-tw/beys/valkyrievolt-s4-70v>) |
+| UX-00 | BsVl | 野牛豪勇 | [beybladehub.app](<https://beybladehub.app/parts/combos/UX-00-bison-db>) |
+| UX-00 | WyHv | 飛龍凌空 | [beybladexwiki.com](<https://beybladexwiki.com/zh-tw/blades/hover-wyvern>) |
+| BX-00 | PhFt | 鳳凰翔羽 | [beyblade.phstudy.org](<https://beyblade.phstudy.org/p/zh-TW/SR-FRB-CR2312-00.html>) |
+| BX-00 | MmTs | 猛獁獠牙 | [beybladehub.app](<https://beybladehub.app/parts/combos/BX-00-bxg32>) |
+| BX-00 | CrCr | 巨鱷碾碎 | [beybladexx.com](<https://beybladexx.com/beyblade/bx00-croco-crunch-2-60q/>) |
+| BXG-07 | LLd_r | 雷霆天龍（連打型） | [www.sen-sen.com.tw](<https://www.sen-sen.com.tw/blogs/news/166395>) |
+| BXG-07 | LLd_u | 雷霆天龍（強擊型） | [www.sen-sen.com.tw](<https://www.sen-sen.com.tw/blogs/news/166395>) |
+| BXG-01 | DZS | 烈焰飛鳳S | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-04 | DRS | 銀牙烈虎S | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-11 | DCS | 堅甲戰龜S | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-13 | X2 | 神力聖劍 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-20 | RLn | 巨岩雄獅 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-21 | S2 | 暴風巨神 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-22 | DGS | 暴風龍騎士 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BX-00 | SPg | 暴風天馬 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-00 | V2 | 勝利戰神 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXA-03 | Capt | 美國隊長 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXA-03 | Redh | 紅浩克 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXA-04 | Mile | 終極蜘蛛人 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXA-04 | Gree | 綠惡魔 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXA-05 | Obiw | 歐比王肯諾比 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXA-05 | Gene | 葛里維斯將軍 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXA-06 | Chew | 丘巴卡 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXA-06 | Stor | 風暴兵 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-29 | Iron | 鋼鐵人 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-29 | Than | 薩諾斯 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-30 | Spid | 蜘蛛人 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-30 | Veno | 猛毒 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-33 | Luke | 路克天行者 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-33 | Dart | 達斯維達 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-34 | Mand | 曼達洛人 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-34 | Moff | 星區長吉迪恩 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-36 | Opme | 柯博文 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-36 | Mega | 密卡登 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-37 | Opal | 金剛王 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
+| BXG-37 | Star | 天王星 | [goshoot.com.tw](<https://goshoot.com.tw/beyblade-parts.html>) |
