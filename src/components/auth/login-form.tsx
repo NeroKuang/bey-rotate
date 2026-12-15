@@ -4,7 +4,7 @@ import { LoginSubmitButton } from "@/components/auth/login-submit-button";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Input, Label } from "@/components/ui/input";
 
-export function LoginForm({ error, message }: { error?: string; message?: string }) {
+export function LoginForm({ error, message, fieldScore }: { fieldScore?: boolean; error?: string; message?: string }) {
   return (
     <div className="space-y-4">
       {message === "registered" && (
@@ -32,6 +32,7 @@ export function LoginForm({ error, message }: { error?: string; message?: string
         </p>
       )}
       <form action={loginWithCredentials} className="space-y-4">
+        {fieldScore && <input type="hidden" name="from" value="field-score" />}
         <div>
           <Label>Email</Label>
           <Input name="email" type="email" autoComplete="email" required className="bey-input" />

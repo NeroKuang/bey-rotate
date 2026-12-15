@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="brand">
+  <title id="brand">BeyRotate</title>
+  <rect width="64" height="64" rx="15" fill="#c0f84d"/>
+  <g fill="#0b1115" fill-rule="evenodd" transform="matrix(1 0 -.18 1 5.76 0)">
+    <path d="M8 15h16l6 6v7l-4 4 4 4v7l-6 6H8V34l4-2-4-2zm7 7v7h6l2-2v-3l-2-2zm0 13v7h6l2-2v-3l-2-2z"/>
+    <path d="M33 15h16l6 6v10l-6 6 7 12h-8l-7-12h-1v12h-7V30h13l2-2v-4l-2-2h-6v5h-7z"/>
+  </g>
+</svg>

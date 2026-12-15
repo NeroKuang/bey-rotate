@@ -45,6 +45,7 @@ function makeItem(
     id: "it1",
     listing_id: "l1",
     catalog_variant_id: null,
+    quantity: 1,
     role,
     seek_text: null,
     ...overrides,

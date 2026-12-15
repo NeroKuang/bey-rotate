@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0b0e12" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>BeyRotate｜場邊計分</title>
+    <link rel="icon" href="/field-ui/mark.svg?v=618dacc97035" />
+    <link rel="apple-touch-icon" href="/field-ui/mark.svg?v=618dacc97035" />
+    <link rel="stylesheet" href="/field-ui/base.css?v=94eb12f6bfb7" />
+    <link rel="stylesheet" href="/field-ui/field.css?v=a053907650e5" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a class="brand" href="/" aria-label="回到 BeyRotate 首頁"
+          ><img
+            src="/field-ui/mark.svg?v=618dacc97035"
+            alt=""
+            width="32"
+            height="32"
+          />BEY<span>ROTATE</span></a
+        >
+        <nav aria-label="主要選單">
+          <button data-tab="matches" aria-current="page" data-icon="match">
+            計分
+          </button>
+          <button data-tab="log" data-icon="bolt">記一局</button>
+          <button data-tab="builds" data-icon="stack">配置</button>
+          <button data-tab="history" data-icon="chart">戰績</button>
+        </nav>
+        <div class="utilities">
+          <small id="syncMark" hidden role="status"></small
+          ><button type="button" id="trial" data-icon="play">試打一場</button
+          ><button
+            id="manageData"
+            aria-label="資料與備份"
+            title="資料與備份"
+            data-icon="settings"
+          ></button>
+        </div>
+      </div>
+    </header>
+    <div id="demoBar" hidden>
+      試打模式 · 不計入個人戰績 <button id="exitDemo">結束試打</button>
+    </div>
+    <div id="syncNotice" role="alert" hidden></div>
+    <div id="startup" role="status">
+      載入場邊戰績…<a href="" class="retryLoad">載入時間過長？重新載入</a>
+    </div>
+    <main>
+      <section id="log" hidden>
+        <h1>記一局</h1>
+        <p>練習時只記勝負，不計整場比分。</p>
+        <div class="card">
+          <label id="quickSearch"
+            >搜尋配置<input
+              type="search"
+              id="quickBuildQuery"
+              placeholder="配置名稱或零件代號"
+          /></label>
+          <p id="quickBuildCount" class="tip"></p>
+          <label for="picker"><span class="tip">選擇配置</span></label
+          ><select id="picker"></select>
+        </div>
+        <details id="extras">
+          <summary>對手與收尾（選填）</summary>
+          <label
+            >對戰類型<select id="mode">
+              <option value="">不分類</option>
+              <option>練習</option>
+              <option>賽事</option>
+            </select></label
+          ><label
+            >收尾方式<select id="finish">
+              <option value="">未填</option>
+              <option value="旋轉勝負">迴轉</option>
+              <option value="擊飛出場">擊飛</option>
+              <option>爆裂</option>
+              <option value="極限擊飛">極限</option>
+              <option>其他</option>
+            </select></label
+          ><label
+            >對手配置<input
+              id="opponent"
+              maxlength="60"
+              placeholder="例如：魔導神杖 1-60 T" /></label
+          ><label
+            >備註<input id="memo" maxlength="80" placeholder="這局想記住什麼？"
+          /></label>
+        </details>
+        <button type="button" id="firstBuild" class="primary wide" hidden>
+          先新增配置
+        </button>
+        <div id="practiceCard"></div>
+        <div class="results">
+          <button class="primary" id="won">勝</button
+          ><button class="loss" id="lost">敗</button>
+        </div>
+        <div class="row">
+          <div id="status" role="status" aria-live="polite"></div>
+          <button id="undo" hidden>撤銷</button>
+        </div>
+      </section>
+      <section id="builds" hidden>
+        <h1>我的配置</h1>
+        <p></p>
+        <button
+          data-icon="plus"
+          id="newBuild"
+          class="primary wide"
+          type="button"
+        >
+          新增配置
+        </button>
+        <form id="setupForm" class="card" hidden>
+          <div class="row nameHead">
+            <h2 id="formTitle">新增配置</h2>
+            <button
+              type="button"
+              class="lookupNames"
+              data-view-names
+              hidden
+              aria-haspopup="dialog"
+            >
+              品名來源
+            </button>
+          </div>
+          <p id="legacyBuild" class="tip"></p>
+          <p id="pickerHelp" class="tip">
+            可直接輸入「銀狼 960B」或「CX-19 550GN」，再從建議選取。
+          </p>
+          <label
+            >戰刃系統<select id="partSystem">
+              <option value="standard">BX／UX／聯名（鋼鐵戰刃）</option>
+              <option value="cx">CX（主要戰刃）</option>
+              <option value="cxMetal">CX（金屬戰刃＋超越戰刃）</option>
+            </select></label
+          >
+          <div id="partFields"></div>
+          <p id="buildPreview" role="status"></p>
+          <button class="primary" type="submit">儲存配置</button>
+          <button id="cancelEdit" type="button">取消</button>
+          <p id="partIssue" role="status" class="tip"></p>
+        </form>
+        <label
+          >搜尋配置<input
+            type="search"
+            id="buildQuery"
+            placeholder="搜尋名稱、商品編號或零件代號"
+        /></label>
+        <p id="buildStatus" role="status"></p>
+        <div class="row nameHead">
+          <p id="buildCount" class="tip"></p>
+          <button
+            type="button"
+            class="lookupNames"
+            data-view-names
+            hidden
+            aria-haspopup="dialog"
+          >
+            品名來源
+          </button>
+        </div>
+        <div id="buildList"></div>
+        <p class="tip">
+          戰刃圖取自 Go-Shoot，配色僅供參考。點選編輯可放大已選戰刃。
+        </p>
+      </section>
+      <section id="history" hidden>
+        <h1>戰績</h1>
+        <div class="tabs" id="statsTabs">
+          <button data-insight="parts" aria-pressed="true">配置分析</button
+          ><button data-insight="games" aria-pressed="false">整場紀錄</button
+          ><button data-insight="entries" aria-pressed="false">單局快記</button>
+        </div>
+        <div id="partsView">
+          <div class="twocol">
+            <select id="scope" aria-label="資料來源"></select
+            ><select id="days" aria-label="統計期間">
+              <option value="0">全部時間</option>
+              <option value="7">近 7 天</option>
+              <option value="30">近 30 天</option>
+            </select>
+          </div>
+          <div id="overview"></div>
+          <div class="row">
+            <h2>配置勝率</h2>
+            <select id="sortStats" aria-label="排序">
+              <option value="volume">出戰最多</option>
+              <option value="rate">勝率最高</option>
+            </select>
+          </div>
+          <div id="rankings"></div>
+          <p class="tip">
+            按當時的零件組合計算單局勝率。排除平手、判罰重發和只記比分的場次。點配置查看最近表現和每局來源。
+          </p>
+        </div>
+        <div id="gamesView" hidden>
+          <div class="twocol">
+            <select id="gameEvent" aria-label="篩選賽事"></select
+            ><input
+              type="search"
+              id="gameQuery"
+              placeholder="搜尋對手或輪次"
+              aria-label="搜尋對手或輪次"
+            />
+          </div>
+          <div id="gameOverview"></div>
+          <div id="gamesList"></div>
+        </div>
+        <div id="singleHistory" hidden>
+          <details id="filters">
+            <summary>篩選戰局</summary>
+            <label>當時的配置<select id="filter"></select></label
+            ><label
+              >時間<select id="range">
+                <option value="">不限</option>
+                <option value="today">今天</option>
+                <option value="week">近 7 天</option>
+              </select></label
+            ><label
+              >類型<select id="modeFilter">
+                <option value="">不限</option>
+                <option>練習</option>
+                <option>賽事</option>
+              </select></label
+            ><label
+              >勝負<select id="outcome">
+                <option value="">不限</option>
+                <option value="win">勝</option>
+                <option value="loss">敗</option>
+              </select></label
+            ><label
+              >搜尋對手或備註<input
+                id="query"
+                type="search"
+                placeholder="例如：魔導神杖" /></label
+            ><button id="clearFilters" type="button">清除篩選</button>
+          </details>
+          <div class="card">
+            <div id="statLabel" class="eyebrow">篩選後 · 單局勝率</div>
+            <h2 id="stats"></h2>
+            <p id="sample" class="tip"></p>
+          </div>
+          <form id="editRecord" class="card" hidden>
+            <h2>修正戰局</h2>
+            <p id="editSnapshot"></p>
+            <label
+              >勝負<select id="editOutcome">
+                <option value="win">勝</option>
+                <option value="loss">敗</option>
+              </select></label
+            ><label
+              >對戰類型<select id="editMode">
+                <option value="">不分類</option>
+                <option>練習</option>
+                <option>賽事</option>
+              </select></label
+            ><label
+              >收尾方式<select id="editFinish">
+                <option value="">未填</option>
+                <option value="旋轉勝負">迴轉</option>
+                <option value="擊飛出場">擊飛</option>
+                <option>爆裂</option>
+                <option value="極限擊飛">極限</option>
+                <option>其他</option>
+              </select></label
+            ><label>對手配置<input id="editOpponent" maxlength="60" /></label
+            ><label>備註<input id="editMemo" maxlength="80" /></label
+            ><button class="primary" type="submit">儲存修正</button>
+            <button id="cancelRecord" type="button">取消</button>
+          </form>
+          <div id="historyStatus" role="status"></div>
+          <div id="records"></div>
+        </div>
+      </section>
+      <section id="matches" hidden>
+        <div id="matchIntro">
+          <span class="kicker"><i></i> MATCH DAY</span>
+          <h1>場邊計分</h1>
+          <div id="heroArt"></div>
+          <p id="heroSub">選好陣容，一鍵記下每局勝負</p>
+        </div>
+        <div id="dashboard">
+          <button type="button" id="resumeMatch" class="primary wide" hidden>
+            回到場邊計分板
+          </button>
+          <div class="card" id="eventCard">
+            <div class="cap" data-icon="cup">賽事</div>
+            <div class="eventLine">
+              <select aria-label="選擇賽事" id="eventPicker"></select
+              ><button type="button" id="newEventBtn">新增賽事</button>
+            </div>
+            <div id="eventStats"></div>
+            <p id="eventMessage" class="tip" role="status"></p>
+            <div class="actions">
+              <button type="button" id="editEventBtn" hidden>賽事設定</button
+              ><button type="button" id="endEvent" hidden>結束賽事</button
+              ><button id="reopen" hidden>重新開放</button>
+            </div>
+            <div id="eventFormWrap" class="eventSettings" hidden>
+              <h2 id="eventEditTitle">賽事設定</h2>
+              <form id="eventForm">
+                <label
+                  >賽事名稱<input
+                    id="eventName"
+                    placeholder="例如：西門盃"
+                    maxlength="60"
+                    required
+                /></label>
+                <div class="twocol">
+                  <label
+                    >預設賽制<select id="evtFormat">
+                      <option value="three">3v3</option>
+                      <option value="fiveOpen">5v5</option>
+                      <option value="five">5v5 Ban 2</option>
+                      <option value="limited">限制賽</option>
+                    </select></label
+                  ><label
+                    >目標分<input
+                      id="evtTarget"
+                      type="number"
+                      min="1"
+                      max="99"
+                      value="4"
+                      inputmode="numeric"
+                      required
+                  /></label>
+                </div>
+                <div id="evtCustom" hidden>
+                  <div class="twocol">
+                    <label
+                      >每方登錄顆數<input
+                        id="evtSize"
+                        type="number"
+                        min="1"
+                        max="10"
+                        value="3" /></label
+                    ><label
+                      >每方 Ban 數<input
+                        id="evtBans"
+                        type="number"
+                        min="0"
+                        max="9"
+                        value="0"
+                    /></label>
+                  </div>
+                  <label
+                    >限制規則<textarea
+                      id="evtRules"
+                      maxlength="280"
+                      rows="2"
+                      placeholder="例如：只限 BX"
+                    ></textarea>
+                  </label>
+                </div>
+                <p class="tip">只套用到新對戰，不改已記錄的比分或規則。</p>
+                <button type="submit" id="saveEventSettings" class="primary">
+                  儲存賽事設定
+                </button>
+                <button type="button" id="cancelEventSettings">取消</button>
+                <button type="button" class="danger" id="removeEvent" hidden>
+                  刪除賽事
+                </button>
+                <p id="eventFormMessage" role="status"></p>
+              </form>
+            </div>
+          </div>
+          <button type="button" id="reuseDeck" hidden>
+            沿用我方配置打下一場
+          </button>
+          <form id="newMatch" class="card">
+            <div id="stageSetup">
+              <h2 tabindex="-1" id="settingsHeading" class="visuallyHidden">
+                新對戰
+              </h2>
+              <div id="formats" class="tabs">
+                <button type="button" data-format="three">3v3</button
+                ><button type="button" data-format="fiveOpen">5v5</button
+                ><button type="button" data-format="five">5v5 Ban 2</button
+                ><button type="button" data-format="limited">限制賽</button>
+              </div>
+              <div class="twocol" id="matchFormat">
+                <label
+                  >賽制<select id="preset">
+                    <option value="three">3v3</option>
+                    <option value="fiveOpen">5v5</option>
+                    <option value="five">5v5 Ban 2</option>
+                    <option value="limited">限制賽</option>
+                  </select></label
+                >
+                <label
+                  >目標分<input
+                    id="matchTarget"
+                    type="number"
+                    min="1"
+                    max="99"
+                    value="4"
+                    inputmode="numeric"
+                    required
+                /></label>
+              </div>
+              <div id="customCounts" class="twocol" hidden>
+                <label
+                  >每方登錄顆數<input
+                    id="deckSize"
+                    type="number"
+                    min="1"
+                    max="10"
+                    value="3"
+                    required /></label
+                ><label
+                  >每方 Ban 數<input
+                    id="banSize"
+                    type="number"
+                    min="0"
+                    max="9"
+                    value="0"
+                    required
+                /></label>
+              </div>
+              <label id="ruleField" hidden
+                >限制規則<textarea
+                  id="matchRules"
+                  rows="2"
+                  maxlength="280"
+                  placeholder="例如：只限 BX；禁用某顆零件"
+                ></textarea>
+              </label>
+              <p id="presetSummary" class="formatSummary"></p>
+              <details id="matchContext">
+                <summary>輪次與對手（選填）</summary>
+                <label
+                  >輪次<input
+                    id="eventRound"
+                    maxlength="36"
+                    placeholder="例如：瑞士輪第 2 輪、8 強" /></label
+                ><label
+                  >對手暱稱<input
+                    id="eventOpponent"
+                    maxlength="36"
+                    placeholder="留白也能記分"
+                /></label>
+              </details>
+              <div class="entryChoices">
+                <button id="nextMatch" type="button" class="primary">
+                  選擇出戰配置</button
+                ><button id="quickOpen" type="button">補登比分</button>
+              </div>
+              <div id="quickResult" class="card" hidden>
+                <h3>只記最終比分</h3>
+                <p class="tip">不用選配置，這筆不會算入配置勝率。</p>
+                <div class="twocol">
+                  <label
+                    >我方<input
+                      id="quickHome"
+                      type="number"
+                      min="0"
+                      max="999"
+                      inputmode="numeric" /></label
+                  ><label
+                    >對手<input
+                      id="quickAway"
+                      type="number"
+                      min="0"
+                      max="999"
+                      inputmode="numeric"
+                  /></label>
+                </div>
+                <button id="quickSave" type="button" class="primary wide">
+                  儲存比分
+                </button>
+              </div>
+            </div>
+            <div id="stageRoster" hidden>
+              <p class="eyebrow" id="rosterContext"></p>
+              <div class="row">
+                <h2 tabindex="-1" id="rosterHeading">出戰順序</h2>
+                <button type="button" id="addFromRoster">＋ 新增配置</button>
+              </div>
+              <p class="tip" id="rosterHint"></p>
+              <div id="autoLineup"></div>
+              <div id="rosterSearch">
+                <label
+                  >搜尋我方已存配置<input
+                    type="search"
+                    id="matchBuildQuery"
+                    placeholder="名稱或零件代號"
+                /></label>
+                <p class="tip" id="matchBuildCount"></p>
+              </div>
+              <div class="rosterGrid">
+                <div class="rosterPanel">
+                  <div id="homeSlots"></div>
+                </div>
+                <details class="rosterPanel" id="opponents">
+                  <summary>對手配置</summary>
+                  <div id="awaySlots"></div>
+                </details>
+              </div>
+              <div class="formActions">
+                <button id="backMatch" type="button">上一步</button
+                ><button id="startMatch" type="submit" class="primary">
+                  開始對戰
+                </button>
+              </div>
+            </div>
+            <p id="setupIssue" role="status"></p>
+          </form>
+        </div>
+        <aside id="homeRail">
+          <div class="card" id="today"></div>
+          <div class="card" id="deckPreview"></div>
+        </aside>
+        <div id="activeMatch" hidden></div>
+        <h2 id="matchArchiveTitle" class="match-history-title">對戰紀錄</h2>
+        <div id="matchArchive"></div>
+      </section>
+    </main>
+    <dialog id="matchEditor" aria-label="編輯對戰"></dialog>
+    <dialog id="dataDialog" aria-labelledby="dataTitle">
+      <div class="row">
+        <h2 id="dataTitle">資料與備份</h2>
+        <button
+          type="button"
+          id="closeData"
+          data-icon="close"
+          aria-label="關閉"
+        ></button>
+      </div>
+      <p class="tip">
+        個人戰績會同步到目前登入的帳號。試打只暫存於此分頁。還原個人備份會取代目前帳號的戰績。
+      </p>
+      <div id="dataCounts"></div>
+      <div class="dataTools">
+        <button id="backup" data-icon="download">
+          下載完整備份 <small>JSON</small>
+        </button>
+        <button id="restore" data-icon="upload">
+          還原備份 <small>JSON</small>
+        </button>
+        <input
+          hidden
+          type="file"
+          accept=".json,application/json"
+          id="openBackup"
+        />
+        <button id="exportStats" data-icon="chart">
+          匯出配置勝率 <small>CSV</small>
+        </button>
+      </div>
+      <p role="status" id="backupStatus"></p>
+      <button type="button" class="wide" id="emergency" hidden>
+        復原上次還原前的資料
+      </button>
+      <details>
+        <summary>計分與統計方式</summary>
+        <p>
+          預設先到 4 分。迴轉（旋轉）1 分、擊飛與爆裂 2 分、極限 3
+          分。平手原顆重發，主辦特例可手動加分。5v5 Ban 2 是主辦可選賽制。<a
+            href="https://beyblade.takaratomy.co.jp/beyblade-x/_image/regulation_en.pdf#page=2"
+            target="_blank"
+            rel="noreferrer"
+            >亞洲規則</a
+          >
+        </p>
+        <p>
+          配置勝率只計有勝負的單局，依零件組合分組。賽後只記比分只算整場戰績。試打紀錄獨立儲存。
+        </p>
+      </details>
+      <details>
+        <summary>零件與名稱</summary>
+        <p>
+          採用
+          <a
+            href="https://go-shoot.github.io/x/"
+            target="_blank"
+            rel="noreferrer"
+            >Go-Shoot</a
+          >
+          零件資料與戰刃圖。部分戰刃圖會從外部圖鑑載入，不會附帶帳號或戰績。「固鎖」是固鎖輪盤的簡稱。部分名稱參考通路與圖鑑，非全部經代理商確認。<a
+            href="https://shop.funbox.com.tw/pages/%E6%88%B0%E9%AC%A5%E9%99%80%E8%9E%BA-app%E5%85%8C%E6%8F%9B%E8%AA%AA%E6%98%8E"
+            target="_blank"
+            rel="noreferrer"
+            >麗嬰兌換品名</a
+          >
+          ·
+          <a
+            href="https://beybladeai.com/rules/beyblade-x-rules-v12-2026.pdf#page=5"
+            target="_blank"
+            rel="noreferrer"
+            >繁中規則</a
+          >
+        </p>
+      </details>
+    </dialog>
+    <dialog id="bladeDialog" aria-labelledby="bladeTitle">
+      <div class="row nameHead">
+        <h2 id="bladeTitle"></h2>
+        <form method="dialog">
+          <button autofocus type="submit">關閉</button>
+        </form>
+      </div>
+      <div class="largeBlade"></div>
+      <p class="tip">
+        圖鑑只顯示戰刃。配色可能不同，固鎖與軸心以你的配置為準。
+      </p>
+      <div class="photoLinks">
+        <a class="photoSource" target="_blank" rel="noopener noreferrer"
+          >Go-Shoot 原圖 ↗</a
+        >
+        <a
+          class="stockProduct"
+          hidden
+          target="_blank"
+          rel="noopener noreferrer"
+        ></a>
+      </div>
+    </dialog>
+    <dialog id="nameDialog" aria-labelledby="sourceTitle">
+      <div class="row nameHead">
+        <h2 id="sourceTitle">台灣品名來源</h2>
+        <button
+          autofocus
+          type="button"
+          id="closeNames"
+          aria-label="關閉品名來源"
+        >
+          關閉
+        </button>
+      </div>
+      <p class="tip">
+        「麗嬰」是代理商商品頁或公告刊載的品名。其餘採台版通路或圖鑑用名。點選品名可開啟來源。
+      </p>
+      <input
+        type="search"
+        id="findName"
+        placeholder="搜尋銀狼、UX-09、CX-19…"
+        aria-label="搜尋品名或商品編號"
+        autocomplete="off"
+      />
+      <div class="tabs" id="nameFilters" role="group" aria-label="品名依據">
+        <button data-scope="all" aria-pressed="true">全部</button
+        ><button data-scope="official" aria-pressed="false">麗嬰</button
+        ><button data-scope="other" aria-pressed="false">參考</button>
+      </div>
+      <div class="nameReader" role="status" id="nameStatus"></div>
+      <div id="nameList" aria-label="品名與查核連結" role="region"></div>
+      <small>品名以出廠組合為準。CX 分件及自組配置依所選零件顯示。</small>
+    </dialog>
+    <dialog id="ask" aria-labelledby="askTitle">
+      <h2 id="askTitle"></h2>
+      <p id="askDescription"></p>
+      <div class="actions">
+        <button id="cancelAsk">取消</button
+        ><button id="doAsk" class="primary"></button>
+      </div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <noscript>請開啟 JavaScript 使用計分功能。</noscript>
+    <script type="application/json" id="field-data">
+      __FIELD_DATA__
+    </script>
+    <script type="module" src="/field-ui/score.js?v=782539213d04"></script>
+    <script type="module" src="/field-ui/names.js?v=c316389e3099"></script>
+  </body>
+</html>

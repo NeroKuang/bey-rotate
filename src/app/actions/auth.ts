@@ -19,13 +19,15 @@ function sessionCookieName(secure: boolean): string {
 export async function loginWithCredentials(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
-  if (!email || !password) redirect("/login?error=invalid");
+  const fieldScore = formData.get("from") === "field-score";
+  const invalidLogin = fieldScore ? "/login?from=field-score&error=invalid" : "/login?error=invalid";
+  if (!email || !password) redirect(invalidLogin);
 
   const user = await prisma.user.findUnique({ where: { email } });
-  if (!user?.passwordHash) redirect("/login?error=invalid");
+  if (!user?.passwordHash) redirect(invalidLogin);
 
   const ok = await bcrypt.compare(password, user.passwordHash);
-  if (!ok) redirect("/login?error=invalid");
+  if (!ok) redirect(invalidLogin);
 
   if (!user.emailVerified) {
     redirect("/verify-pending?email=" + encodeURIComponent(email));
@@ -61,7 +63,7 @@ export async function loginWithCredentials(formData: FormData) {
     maxAge,
   });
 
-  redirect("/dashboard");
+  redirect(fieldScore ? "/field-score" : "/dashboard");
 }
 
 export async function signUp(formData: FormData) {

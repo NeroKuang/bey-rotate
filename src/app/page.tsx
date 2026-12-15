@@ -32,6 +32,7 @@ export default async function HomePage({
         description="刊登出售、徵求或交換。平台不代收代付，請透過站內私訊或賣家提供的方式聯絡。"
       >
         <div className="flex flex-wrap gap-2">
+          <a href="/field-score" className="bey-btn-secondary">場邊戰績</a>
           <Link href="/listings" className="bey-btn-primary">
             瀏覽市集
           </Link>
