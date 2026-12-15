@@ -17,6 +17,7 @@ model User {
   image         String?
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  fieldBook FieldBook?
   accounts Account[]
   sessions Session[]
   profile  Profile?
@@ -465,4 +466,13 @@ model TournamentInterest {
 
   @@id([tournamentId, userId])
   @@map("tournament_interests")
+}
+
+model FieldBook {
+  userId String @id @db.Uuid @map("user_id")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version Int @default(0)
+  state Json
+
+  @@map("field_books")
 }
