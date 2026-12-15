@@ -33,6 +33,7 @@ export async function GET() {
         seriesScope: true,
         nameZh: true,
         searchText: true,
+        meta: true,
       },
     }),
     prisma.fieldBook.findUnique({
@@ -51,10 +52,23 @@ export async function GET() {
         ? p.partGroup
         : p.partType;
     const key = [p.partType, p.abbr, p.line, p.partGroup].join("|");
+    const meta = p.meta as { names?: { chi?: string; eng?: string } } | null;
+    const english = meta?.names?.eng?.replaceAll("\\", " ") || "";
+    const aliases = p.partGroup === "assist" ? meta?.names?.chi : p.searchText;
+    const name = p.partType === "ratchet" ? p.abbr : p.nameZh;
     (parts[slot] ??= []).push([
       key,
-      p.nameZh,
-      [p.abbr, p.searchText, p.abbr].join(" "),
+      name,
+      [
+        p.abbr,
+        name,
+        aliases,
+        english,
+        p.abbr === "R" && slot === "bit" ? "Rush" : "",
+        p.abbr,
+      ]
+        .filter(Boolean)
+        .join(" "),
     ]);
   }
   const book = saved ?? {

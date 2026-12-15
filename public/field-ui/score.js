@@ -108,21 +108,48 @@ function configMatches(q) {
   return s.builds.filter((b) =>
     terms.every((t) =>
       norm(
-        b.name +
+        summarize(b) +
+          " " +
+          b.name +
           " " +
           b.parts +
           " " +
           (b.partIds || []).map((i) => partIndex.get(i)?.alias || "").join(" "),
-      ).includes(t),
+      )
+        .replaceAll("\\", "")
+        .includes(t),
     ),
   );
 }
-const summarize = (b) => b.parts;
+// Catalog chi separates regional names with a space and joins word segments with a backslash.
+// Older snapshots may have flattened both separators into spaces.
+function shortLabel(id, label) {
+  const [type, abbr, line, group] = id.split("|");
+  if (type === "ratchet" && id !== builtInRatchet) return abbr;
+  if (type !== "blade" || line || group !== "main") return label;
+  if (!/\p{Script=Han}/u.test(label)) return label;
+  const variants = label.replace(/[·⬧]/g, " ").trim().split(/\s+/);
+  if (variants.length === 4 && !label.includes("\\"))
+    return variants.slice(2).join("");
+  if (
+    variants.length === 2 &&
+    variants.every((v) => v.length === 2) &&
+    !label.includes("\\")
+  )
+    return variants.join("");
+  return variants.at(-1).replaceAll("\\", "");
+}
+function summarize(b) {
+  const labels = b.parts.split("／");
+  if (labels.length !== b.partIds?.length) return b.parts;
+  return labels.map((label, i) => shortLabel(b.partIds[i], label)).join("／");
+}
 let visibleBuilds = 24,
   pendingBuildDelete = null;
 const exact = (r) =>
   configKey(r.partIds) || JSON.stringify(["legacy", r.name, r.parts]);
 function renderPicker() {
+  el("firstBuild").hidden = !!s.builds.length;
   const p = el("picker"),
     b = s.builds.find((x) => x.id === s.selected),
     matches = configMatches(el("quickBuildQuery").value),
@@ -134,8 +161,6 @@ function renderPicker() {
       : [opt("先新增配置", "")]),
   );
   p.value = b?.id || "";
-  el("currentParts").textContent =
-    b?.parts || "還沒有配置，先到底欄「配置」新增。";
   el("quickBuildCount").textContent = el("quickBuildQuery").value
     ? matches.length +
       " 筆符合" +
@@ -145,6 +170,7 @@ function renderPicker() {
   el("won").disabled = el("lost").disabled = !b;
 }
 function renderBuildList() {
+  const stats = collectResults(s, "", 0);
   const list = el("buildList"),
     shown = configMatches(el("buildQuery").value);
   list.replaceChildren();
@@ -154,8 +180,11 @@ function renderBuildList() {
     const row = n("div", "", "card configRow");
     const body = n("div", "");
     body.append(
-      n("h2", b.parts),
-      n("small", b.partIds?.length ? "已分類" : "舊文字配置 · 可轉為固定選項"),
+      n("h2", summarize(b)),
+      n(
+        "small",
+        percent(stats.get(exact(b))) + " · " + winLine(stats.get(exact(b))),
+      ),
     );
     const actions = n("div", "", "actions");
     actions.append(
@@ -198,19 +227,25 @@ function partSuggestions(slot, raw) {
   let query = norm(raw).trim();
   if (slot === "bit")
     query = query.replace(/\s*(?:的\s*)?軸(?:心)?\s*$/u, "").trim();
+  if (slot === "ratchet") query = query.replace(/^(\d)(\d{2})$/, "$1-$2");
   if (slot === "bit" && query === "rush") query = "r";
   if (!query) return [];
   const terms = query.split(/\s+/),
     shortCode = slot === "bit" && /^[a-z0-9]{1,3}$/.test(query);
   const matches = (PARTS[slot] || []).flatMap(([id, label, aliases]) => {
     const code = norm(id.split("|")[1]),
-      names = aliases
-        .trim()
-        .split(/\s+/)
-        .slice(1, -1)
-        .filter((s) => norm(s) !== code)
-        .join(" ");
-    const hay = norm(label + " " + aliases),
+      names = [
+        ...new Set(
+          aliases
+            .trim()
+            .split(/\s+/)
+            .slice(1, -1)
+            .filter((s) => norm(s) !== code),
+        ),
+      ].join(" ");
+    const hay = norm(
+        label + " " + aliases + " " + shortLabel(id, label),
+      ).replaceAll("\\", ""),
       rank =
         code === query
           ? 0
@@ -226,8 +261,13 @@ function partSuggestions(slot, raw) {
     return [
       {
         id,
-        label: slot === "bit" && names ? label + " · " + names : label,
-        value: label,
+        label:
+          slot === "bit" && names
+            ? label + " · " + names
+            : norm(label) === code
+              ? label
+              : label.replaceAll("\\", "") + " · " + id.split("|")[1],
+        value: shortLabel(id, label),
         rank,
       },
     ];
@@ -283,11 +323,22 @@ function autocomplete(input, parent, items, commit, onInput = () => {}) {
     e.scrollIntoView?.({ block: "nearest" });
   }
   function show() {
-    if (input.disabled || !input.value.trim()) {
+    if (
+      input.disabled ||
+      (!input.value.trim() && !input.id.startsWith("search-"))
+    ) {
       close();
       return;
     }
-    list = items(input.value).slice(0, 12);
+    list = input.value.trim()
+      ? items(input.value).slice(0, 12)
+      : (PARTS[input.id.slice(7)] || []).map(([id, value]) => ({
+          id,
+          value: shortLabel(id, value),
+          label:
+            value.replaceAll("\\", "") +
+            (value === id.split("|")[1] ? "" : " · " + id.split("|")[1]),
+        }));
     active = -1;
     input.removeAttribute("aria-activedescendant");
     box.replaceChildren();
@@ -337,7 +388,8 @@ function autocomplete(input, parent, items, commit, onInput = () => {}) {
     }
     if (e.key === "Enter" && !box.hidden) {
       e.preventDefault();
-      if (active >= 0 || list.length === 1) choose(list[Math.max(active, 0)]);
+      if (active >= 0 || list.length === 1 || list[0]?.rank === 0)
+        choose(list[Math.max(active, 0)]);
     }
   });
   return close;
@@ -377,7 +429,7 @@ function renderPartFields(existing = []) {
     q.placeholder = "輸入名稱或代號";
     q.setAttribute("aria-describedby", "pickerHelp");
     saved.value = existing.find((id) => partIndex.get(id)?.slot === slot) || "";
-    q.value = partIndex.get(saved.value)?.name || "";
+    q.value = shortLabel(saved.value, partIndex.get(saved.value)?.name || "");
     wrap.append(l, q, saved);
     q.closeSuggest = autocomplete(
       q,
@@ -427,6 +479,7 @@ function readPartSelection() {
   return ids;
 }
 function update() {
+  renderInsights();
   renderPicker();
   renderBuildList();
   const f = el("filter"),
@@ -436,14 +489,16 @@ function update() {
     opt("全部配置", ""),
     ...[...seen].map(([k, r]) =>
       opt(
-        r.partIds?.length ? r.parts : "舊文字 · " + r.name + " · " + r.parts,
+        r.partIds?.length
+          ? summarize(r)
+          : "舊文字 · " + r.name + " · " + r.parts,
         k,
       ),
     ),
   );
   f.value = seen.has(prev) ? prev : "";
   history();
-  if (typeof renderMatchPicks === "function") renderMatchPicks();
+  renderMatchPicks();
 }
 const displayTime = (t) =>
   t
@@ -469,7 +524,7 @@ function rowsForHistory() {
   ).getTime();
   return s.records.filter(
     (x) =>
-      (el("showDemo").checked || x.id !== "example") &&
+      x.id !== "example" &&
       (!f || exact(x) === f) &&
       (!r || x.at >= cutoff) &&
       (!mode || x.mode === mode) &&
@@ -508,7 +563,7 @@ function history() {
     const x = n("article", "", "card record");
     const line = n("div", "", "row");
     line.append(
-      n("strong", r.parts, "parts"),
+      n("strong", summarize(r), "parts"),
       n("span", r.win ? "勝" : "敗", "result " + (r.win ? "win" : "bad")),
     );
     x.append(
@@ -576,7 +631,7 @@ function history() {
 }
 function editEntry(r) {
   editingRecord = r.id;
-  el("editSnapshot").textContent = "保留原配置：" + r.parts;
+  el("editSnapshot").textContent = "保留原配置：" + summarize(r);
   el("editOutcome").value = r.win ? "win" : "loss";
   el("editOpponent").value = r.opponent || "";
   el("editMemo").value = r.memo || "";
@@ -607,8 +662,7 @@ el("editRecord").onsubmit = (e) => {
     : "已暫存修正，關閉後可能遺失";
   update();
 };
-for (const f of ["range", "modeFilter", "outcome", "showDemo"])
-  el(f).onchange = history;
+for (const f of ["range", "modeFilter", "outcome"]) el(f).onchange = history;
 el("query").oninput = history;
 el("clearFilters").onclick = () => {
   for (const f of ["filter", "range", "modeFilter", "outcome", "query"])
@@ -622,6 +676,8 @@ el("picker").onchange = (e) => {
   update();
 };
 function tab(id) {
+  if (id === "history" || id === "builds") update();
+  if (id === "matches") drawMatches();
   for (const x of ["log", "builds", "history", "matches"])
     el(x).hidden = x !== id;
   for (const b of document.querySelectorAll("nav button")) {
@@ -632,7 +688,10 @@ function tab(id) {
   syncMatchMode();
 }
 for (const b of document.querySelectorAll("nav button"))
-  b.onclick = () => tab(b.dataset.tab);
+  b.onclick = () => {
+    returnTab = null;
+    tab(b.dataset.tab);
+  };
 function save(win) {
   const now = Date.now();
   if (now - lastSave < 650) return;
@@ -654,7 +713,7 @@ function save(win) {
   });
   const persisted = persist();
   el("status").textContent = persisted
-    ? "已記 " + (win ? "勝" : "敗") + " · " + b.name
+    ? "已記 " + (win ? "勝" : "敗") + " · " + summarize(b)
     : "已暫記；關閉頁面可能遺失";
   el("undo").hidden = false;
   el("opponent").value = "";
@@ -679,7 +738,32 @@ function clearForm() {
   el("setupForm").hidden = true;
   el("partIssue").textContent = "";
 }
-el("cancelEdit").onclick = clearForm;
+let returnTab = null;
+function createFor(tabId) {
+  tab("builds");
+  returnTab = tabId;
+  openBuild();
+}
+function returnFromBuild(saved) {
+  if (!returnTab) return;
+  const target = returnTab;
+  returnTab = null;
+  if (target === "matches" && saved) {
+    el("matchBuildQuery").value = "";
+    renderMatchPicks();
+    const empty = [...el("homeSlots").querySelectorAll("select")].find(
+      (i) => !i.value,
+    );
+    if (empty) empty.value = s.selected;
+  }
+  tab(target);
+}
+el("firstBuild").onclick = () => createFor("log");
+el("addFromRoster").onclick = () => createFor("matches");
+el("cancelEdit").onclick = () => {
+  clearForm();
+  returnFromBuild(false);
+};
 el("newBuild").onclick = () => openBuild();
 el("partSystem").onchange = () => renderPartFields();
 el("quickBuildQuery").oninput = renderPicker;
@@ -695,8 +779,17 @@ el("setupForm").onsubmit = (e) => {
     el("partIssue").textContent = "請從建議選擇必填的零件。";
     return;
   }
-  const parts = partIds.map((i) => partIndex.get(i).name).join("／"),
+  const parts = partIds
+      .map((i) => shortLabel(i, partIndex.get(i).name))
+      .join("／"),
     name = parts;
+  const duplicate = s.builds.find(
+    (b) => b.id !== edit && configKey(b.partIds) === configKey(partIds),
+  );
+  if (duplicate) {
+    el("partIssue").textContent = "已經有這套配置：" + summarize(duplicate);
+    return;
+  }
   const old = s.builds.find((b) => b.id === edit);
   if (old) {
     Object.assign(old, { name, parts, partIds });
@@ -708,7 +801,9 @@ el("setupForm").onsubmit = (e) => {
   }
   const ok = persist();
   clearForm();
+  el("buildQuery").value = "";
   update();
+  returnFromBuild(true);
   el("undo").hidden = true;
   el("buildStatus").textContent = ok
     ? "已儲存配置"
@@ -792,6 +887,7 @@ function settingsVisibility() {
   for (const k of ["evtSize", "evtBans", "evtRules"]) el(k).disabled = hidden;
 }
 function openEventSettings(item = null, attach = false) {
+  el("removeEvent").hidden = !item || !!s.draft;
   editingEventId = item?.id || null;
   attachNewEvent = attach;
   const d =
@@ -908,7 +1004,7 @@ function renderEvent() {
     stats = eventRecord(rows),
     pick = el("eventPicker");
   pick.replaceChildren(
-    opt("不指定賽事（單場）", ""),
+    opt("未分組 · 自由對戰", ""),
     ...s.events.map((e) =>
       opt(
         e.name +
@@ -923,7 +1019,8 @@ function renderEvent() {
   pick.disabled = !!s.draft;
   el("newEventBtn").hidden = !!s.draft?.eventId;
   el("newEventBtn").textContent = s.draft ? "把這場加入新賽事" : "新增賽事";
-  el("editEventBtn").hidden = !item || !!item.endedAt;
+  el("editEventBtn").hidden = !item;
+  el("reopen").hidden = !item?.endedAt || !!s.draft;
   el("endEvent").hidden = !item || !!item.endedAt || !!s.draft;
   el("eventStats").replaceChildren();
   if (item) {
@@ -969,6 +1066,7 @@ el("resumeMatch").onclick = () => {
   window.scrollTo(0, 0);
 };
 function resetMatchContext() {
+  el("quickHome").value = el("quickAway").value = "";
   el("quickResult").hidden = true;
   el("matchBuildQuery").value = "";
   el("homeSlots").replaceChildren();
@@ -986,6 +1084,8 @@ const matchLabel = {
   limited: "限制賽",
 };
 function renderMatchPicks() {
+  el("rosterSearch").hidden = s.builds.length <= 5;
+  if (el("rosterSearch").hidden) el("matchBuildQuery").value = "";
   const matches = configMatches(el("matchBuildQuery").value);
   el("matchBuildCount").textContent =
     matches.length +
@@ -1036,9 +1136,13 @@ function makeSlots() {
   }
   renderMatchPicks();
   const hasBan = Number(el("banSize").value) > 0;
+  el("opponents").open = hasBan;
+  el("opponents").querySelector("summary").textContent = hasBan
+    ? "對手配置（必填）"
+    : "對手配置（選填）";
   el("rosterHint").textContent = hasBan
     ? "先填齊雙方名單，下一步再標記被 Ban 的配置。"
-    : "我方請填齊；對手配置不知道可留空。";
+    : "依順位自動上場，可在記分時換顆。";
   el("startMatch").textContent = hasBan ? "下一步：標記 Ban" : "開始對戰";
 }
 el("deckSize").onchange = makeSlots;
@@ -1061,10 +1165,22 @@ function applyPreset() {
 }
 el("preset").onchange = applyPreset;
 function matchStep(roster, focus = true) {
+  el("rosterContext").textContent = [
+    currentEvent()?.name,
+    matchLabel[el("preset").value],
+    el("matchTarget").value + " 分",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   el("stageSetup").hidden = roster;
   el("stageRoster").hidden = !roster;
   el("setupIssue").textContent = "";
-  if (focus) el(roster ? "rosterHeading" : "settingsHeading").focus();
+  if (focus) {
+    el(roster ? "rosterHeading" : "settingsHeading").focus({
+      preventScroll: true,
+    });
+    window.scrollTo(0, 0);
+  }
 }
 el("nextMatch").onclick = () => {
   const a = Number(el("deckSize").value),
@@ -1086,6 +1202,10 @@ el("nextMatch").onclick = () => {
     return;
   }
   makeSlots();
+  const picks = el("homeSlots").querySelectorAll("select");
+  if ([...picks].every((i) => !i.value) && s.builds.length === picks.length) {
+    picks.forEach((pick, i) => (pick.value = s.builds[i].id));
+  }
   matchStep(true);
 };
 el("backMatch").onclick = () => matchStep(false);
@@ -1134,6 +1254,11 @@ el("newMatch").onsubmit = (e) => {
     const home = Array.from(el("homeSlots").querySelectorAll("select")).map(
       (i) => s.builds.find((b) => b.id === i.value),
     );
+    if (
+      home.every(Boolean) &&
+      new Set(home.map((b) => exact(b))).size !== home.length
+    )
+      throw Error("每個順位請選不同配置。");
     const away = Array.from(el("awaySlots").querySelectorAll("input")).map(
       (i) => i.value.trim(),
     );
@@ -1148,7 +1273,9 @@ el("newMatch").onsubmit = (e) => {
       home.map((b) => (b ? summarize(b) : "")),
       away,
     );
+    el("eventMessage").textContent = "";
     matchFocus = true;
+    window.scrollTo(0, 0);
     s.draft.buildIds = home.map((b) => b.id);
     s.draft.homePartIds = home.map((b) => b?.partIds?.slice() || null);
     s.draft.eventId = event?.id || null;
@@ -1260,19 +1387,22 @@ function block(m, full = false) {
       ),
     );
   if (m.rules) box.append(n("p", "限制：" + m.rules, "matchRules"));
-  for (const side of ["home", "away"]) {
-    const bans = side === "home" ? m.banHome : m.banAway;
-    box.append(
-      n(
-        "div",
-        (side === "home" ? "我方：" : "對手：") +
-          m[side]
-            .map((v, i) => (v || "未知") + (bans.includes(i) ? "（Ban）" : ""))
-            .join("、"),
-        "order",
-      ),
-    );
-  }
+  if (!m.finalScore)
+    for (const side of ["home", "away"]) {
+      const bans = side === "home" ? m.banHome : m.banAway;
+      box.append(
+        n(
+          "div",
+          (side === "home" ? "我方：" : "對手：") +
+            m[side]
+              .map(
+                (v, i) => (v || "未知") + (bans.includes(i) ? "（Ban）" : ""),
+              )
+              .join("、"),
+          "order",
+        ),
+      );
+    }
   if (full && m.finalScore)
     box.append(n("p", "僅補記整場比分，沒有逐局資料。", "tip"));
   if (full && !m.finalScore) {
@@ -1283,7 +1413,7 @@ function block(m, full = false) {
           "li",
           "第 " +
             (i + 1) +
-            " 局｜" +
+            " 筆｜" +
             m.home[r.home] +
             " vs " +
             (m.away[r.away] || "未知") +
@@ -1466,13 +1596,21 @@ function drawMatches() {
     !!m ||
     !!item?.endedAt ||
     !previous ||
-    previous.buildIds.length !== Number(el("deckSize").value) ||
-    !previous.buildIds.every((id) => s.builds.some((b) => b.id === id));
+    previous.buildIds.length !== (item?.defaults || defaultEventRules).size ||
+    !previous.buildIds.every((id, index) =>
+      s.builds.some(
+        (b) =>
+          b.id === id &&
+          configKey(b.partIds) === configKey(previous.homePartIds?.[index]),
+      ),
+    );
   reuse.onclick = () => {
     resetMatchContext();
     makeSlots();
     const picks = el("homeSlots").querySelectorAll("select");
-    previous.buildIds.forEach((id, i) => { picks[i].dataset.previous = id; });
+    previous.buildIds.forEach((id, i) => {
+      picks[i].dataset.previous = id;
+    });
     renderMatchPicks();
     el("awaySlots")
       .querySelectorAll("input")
@@ -1480,8 +1618,9 @@ function drawMatches() {
     matchStep(true);
     if (!Number(el("banSize").value)) el("newMatch").requestSubmit();
   };
-  if (!rows.length) archive.append(n("p", "還沒有存檔的對戰。"));
-  for (const past of rows) {
+  el("matchArchiveTitle").hidden = !rows.length;
+  const live = m?.ready && matchFocus;
+  for (const past of live ? [] : rows) {
     const det = n("details", "");
     det.append(
       n(
@@ -1498,6 +1637,7 @@ function drawMatches() {
       ),
       block(past, true),
     );
+    det.append(window.archiveActions(past));
     archive.append(det);
   }
   if (!m) return;
@@ -1599,6 +1739,7 @@ function drawMatches() {
         );
         delete m.pendingBans;
         refresh();
+        window.scrollTo(0, 0);
       } catch (e) {
         issue.textContent = e.message;
       }
@@ -1688,6 +1829,7 @@ function drawMatches() {
         s.draft = null;
         resetMatchContext();
         refresh();
+        window.scrollTo(0, 0);
       } catch (e) {
         issue.textContent = e.message;
       }
@@ -1867,6 +2009,13 @@ el("quickSave").onclick = () => {
     const format = el("preset").value,
       target = Number(el("matchTarget").value || 4);
     if (!el("matchTarget").reportValidity()) return;
+    const settings = normalizeSettings(
+      format,
+      target,
+      Number(el("deckSize").value),
+      Number(el("banSize").value),
+      el("matchRules").value,
+    );
     const m = makeFinalScore(
       format,
       target,
@@ -1877,6 +2026,7 @@ el("quickSave").onclick = () => {
       el("eventOpponent").value.trim(),
       format === "limited" ? el("matchRules").value.trim() : "",
     );
+    Object.assign(m, settings);
     s.matches.unshift(m);
     el("quickHome").value = "";
     el("quickAway").value = "";
@@ -1892,7 +2042,7 @@ function wireConfigSearch(id, onChoose) {
   autocomplete(
     input,
     parent,
-    (q) => configMatches(q).map((b) => ({ id: b.id, label: b.parts })),
+    (q) => configMatches(q).map((b) => ({ id: b.id, label: summarize(b) })),
     onChoose,
   );
 }
@@ -1907,7 +2057,9 @@ wireConfigSearch("buildQuery", () => {
   renderBuildList();
 });
 wireConfigSearch("matchBuildQuery", () => renderMatchPicks());
-applyEventDefaults();
-update();
-drawMatches();
-tab("matches");
+window.addEventListener("DOMContentLoaded", () => {
+  applyEventDefaults();
+  update();
+  drawMatches();
+  tab("matches");
+});
