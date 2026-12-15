@@ -122,7 +122,10 @@ function editMatch(original) {
         const own = choose(
           row,
           "第 " + (index + 1) + " 筆 · 我方",
-          selectableSlots(match, "home").map((i) => [match.home[i], i]),
+          selectableSlots(match, "home").map((i) => [
+            slotLabel(match, "home", i),
+            i,
+          ]),
         );
         own.value = String(r.home);
         own.onchange = () => (r.home = Number(own.value));

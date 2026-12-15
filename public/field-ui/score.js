@@ -1,6 +1,7 @@
 const el = (id) => document.getElementById(id);
 const {
   parts: PARTS,
+  bladeNames,
   book,
   account,
 } = JSON.parse(el("field-data").textContent);
@@ -73,15 +74,16 @@ const n = (tag, val, cls) => {
 const opt = (label, val) => new Option(label, val);
 const fieldsByForm = {
   standard: ["blade", "ratchet", "bit"],
+  cxMetal: ["chip", "metal", "over", "assist", "ratchet", "bit"],
   cx: ["chip", "main", "assist", "over", "metal", "ratchet", "bit"],
 };
 const labels = {
   blade: "戰刃",
-  chip: "鎖片",
+  chip: "鎖定紋章",
   main: "主戰刃",
   assist: "輔助戰刃",
-  over: "上層零件（選填）",
-  metal: "金屬零件（選填）",
+  over: "超越戰刃（選填）",
+  metal: "金屬戰刃（選填）",
   ratchet: "固鎖",
   bit: "軸心",
 };
@@ -104,7 +106,7 @@ const norm = (v) =>
 const configKey = (ids) =>
   ids?.length ? JSON.stringify([...ids].sort()) : null;
 function configMatches(q) {
-  const terms = norm(q).trim().split(/\s+/);
+  const terms = norm(q).replaceAll("／", " ").trim().split(/\s+/);
   return s.builds.filter((b) =>
     terms.every((t) =>
       norm(
@@ -114,36 +116,58 @@ function configMatches(q) {
           " " +
           b.parts +
           " " +
-          (b.partIds || []).map((i) => partIndex.get(i)?.alias || "").join(" "),
+          (b.partIds || [])
+            .map((i) => {
+              const part = partIndex.get(i);
+              return part
+                ? part.alias + " " + part.name.replace(/[\s\\·⬧]/g, "")
+                : "";
+            })
+            .join(" "),
       )
         .replaceAll("\\", "")
         .includes(t),
     ),
   );
 }
-// Catalog chi separates regional names with a space and joins word segments with a backslash.
-// Older snapshots may have flattened both separators into spaces.
+// Display names are keyed by the same four fields as CatalogPart. Keep the saved text for unkeyed history.
 function shortLabel(id, label) {
-  const [type, abbr, line, group] = id.split("|");
+  const [type, abbr] = id.split("|");
   if (type === "ratchet" && id !== builtInRatchet) return abbr;
-  if (type !== "blade" || line || group !== "main") return label;
-  if (!/\p{Script=Han}/u.test(label)) return label;
-  const variants = label.replace(/[·⬧]/g, " ").trim().split(/\s+/);
-  if (variants.length === 4 && !label.includes("\\"))
-    return variants.slice(2).join("");
+  if (type !== "blade") return label;
+  if (id.endsWith("|CX|over") || id.endsWith("|CX|assist")) return abbr;
+  return bladeNames[id] ?? label.replaceAll("\\", "");
+}
+
+function summarize(build) {
+  const ids = build.partIds;
+  if (!ids?.length) return build.parts;
+  const labels = build.parts.split("／");
+  if (labels.length !== ids.length) return build.parts;
+  const shown = ids.map((id, i) => shortLabel(id, labels[i]));
   if (
-    variants.length === 2 &&
-    variants.every((v) => v.length === 2) &&
-    !label.includes("\\")
-  )
-    return variants.join("");
-  return variants.at(-1).replaceAll("\\", "");
+    ids[0].endsWith("|CX|chip") &&
+    bladeNames[ids[0]] &&
+    bladeNames[ids[1]] &&
+    /\|CX\|(main|metal)$/.test(ids[1])
+  ) {
+    shown.splice(0, 2, shown[0] + shown[1]);
+  }
+  return shown.join("／");
 }
-function summarize(b) {
-  const labels = b.parts.split("／");
-  if (labels.length !== b.partIds?.length) return b.parts;
-  return labels.map((label, i) => shortLabel(b.partIds[i], label)).join("／");
+
+function slotLabel(match, side, index) {
+  const parts = match[side][index];
+  if (side !== "home" || !parts) return parts;
+  return summarize({ parts, partIds: match.homePartIds?.[index] });
 }
+
+function optionLabel(id, raw) {
+  const label = shortLabel(id, raw);
+  const code = id.split("|")[1];
+  return norm(code) === norm(label) ? label : label + " · " + code;
+}
+
 let visibleBuilds = 24,
   pendingBuildDelete = null;
 const exact = (r) =>
@@ -244,7 +268,13 @@ function partSuggestions(slot, raw) {
         ),
       ].join(" ");
     const hay = norm(
-        label + " " + aliases + " " + shortLabel(id, label),
+        label +
+          " " +
+          aliases +
+          " " +
+          shortLabel(id, label) +
+          " " +
+          label.replace(/[\s\\·⬧]/g, ""),
       ).replaceAll("\\", ""),
       rank =
         code === query
@@ -264,9 +294,7 @@ function partSuggestions(slot, raw) {
         label:
           slot === "bit" && names
             ? label + " · " + names
-            : norm(label) === code
-              ? label
-              : label.replaceAll("\\", "") + " · " + id.split("|")[1],
+            : optionLabel(id, label),
         value: shortLabel(id, label),
         rank,
       },
@@ -335,9 +363,7 @@ function autocomplete(input, parent, items, commit, onInput = () => {}) {
       : (PARTS[input.id.slice(7)] || []).map(([id, value]) => ({
           id,
           value: shortLabel(id, value),
-          label:
-            value.replaceAll("\\", "") +
-            (value === id.split("|")[1] ? "" : " · " + id.split("|")[1]),
+          label: optionLabel(id, value),
         }));
     active = -1;
     input.removeAttribute("aria-activedescendant");
@@ -418,7 +444,12 @@ function renderPartFields(existing = []) {
   form.replaceChildren();
   for (const slot of types) {
     const wrap = n("div", "", "partField"),
-      l = n("label", labels[slot]),
+      l = n(
+        "label",
+        types === fieldsByForm.cxMetal
+          ? labels[slot].replace("（選填）", "")
+          : labels[slot],
+      ),
       saved = n("input", ""),
       q = n("input", "");
     saved.type = "hidden";
@@ -455,11 +486,12 @@ function openBuild(b) {
   el("legacyBuild").textContent =
     b && !b.partIds?.length ? "原配置：" + b.parts + "，請從選項重選。" : "";
   el("formTitle").textContent = b ? "編輯配置" : "新增配置";
-  el("partSystem").value = b?.partIds?.some(
-    (i) => partIndex.get(i)?.slot === "chip",
-  )
-    ? "cx"
-    : "standard";
+  const slots = b?.partIds?.map((i) => partIndex.get(i)?.slot) || [];
+  el("partSystem").value = !slots.includes("chip")
+    ? "standard"
+    : slots.includes("metal") && !slots.includes("main")
+      ? "cxMetal"
+      : "cx";
   renderPartFields(b?.partIds);
   el("partSystem").focus();
 }
@@ -468,7 +500,8 @@ function readPartSelection() {
   const ids = [];
   for (const f of fields) {
     const id = el("part-" + f).value;
-    if (!id && ["over", "metal"].includes(f)) continue;
+    if (!id && fields !== fieldsByForm.cxMetal && ["over", "metal"].includes(f))
+      continue;
     if (
       partIndex.get(id)?.slot !== f ||
       (id === builtInRatchet && el("part-blade").value !== integratedBlade)
@@ -571,7 +604,7 @@ function history() {
       n(
         "small",
         [
-          r.name !== r.parts ? r.name : "",
+          !r.partIds?.length && r.name !== r.parts ? r.name : "",
           r.id === "example" ? "範例" : displayTime(r.at),
           r.mode,
         ]
@@ -1396,7 +1429,9 @@ function block(m, full = false) {
           (side === "home" ? "我方：" : "對手：") +
             m[side]
               .map(
-                (v, i) => (v || "未知") + (bans.includes(i) ? "（Ban）" : ""),
+                (_, i) =>
+                  (slotLabel(m, side, i) || "未知") +
+                  (bans.includes(i) ? "（Ban）" : ""),
               )
               .join("、"),
           "order",
@@ -1414,7 +1449,7 @@ function block(m, full = false) {
           "第 " +
             (i + 1) +
             " 筆｜" +
-            m.home[r.home] +
+            slotLabel(m, "home", r.home) +
             " vs " +
             (m.away[r.away] || "未知") +
             "｜" +
@@ -1535,7 +1570,7 @@ function orderPanel(m, refresh) {
     const ol = n("ol", "", "plannedSlots");
     for (const [i, slot] of pending.entries()) {
       const item = n("li", "", "plannedSlot");
-      item.append(n("span", i + 1 + ". " + m[side][slot]));
+      item.append(n("span", i + 1 + ". " + slotLabel(m, side, slot)));
       const controls = n("div", "", "orderControls");
       for (const [label, diff] of [
         ["上移", -1],
@@ -1550,7 +1585,7 @@ function orderPanel(m, refresh) {
         b.disabled = i + diff < 0 || i + diff >= pending.length;
         b.setAttribute(
           "aria-label",
-          orderSideNames[side] + " " + m[side][slot] + " " + label,
+          orderSideNames[side] + " " + slotLabel(m, side, slot) + " " + label,
         );
         controls.append(b);
       }
@@ -1708,7 +1743,7 @@ function drawMatches() {
       const col = n("div", "", "rosterPanel banPanel");
       col.append(n("h3", side === "home" ? "我方被 Ban" : "對手被 Ban"));
       const checks = [];
-      m[side].forEach((v, i) => {
+      m[side].forEach((_, i) => {
         const l = n("label", "", "banOption"),
           c = n("input", "");
         c.type = "checkbox";
@@ -1725,7 +1760,7 @@ function drawMatches() {
           persist();
         };
         checks.push(c);
-        l.append(c, n("span", v));
+        l.append(c, n("span", slotLabel(m, side, i)));
         col.append(l);
       });
       choices.push(checks);
@@ -1751,7 +1786,7 @@ function drawMatches() {
     change.append(n("summary", "換顆／對手"));
     const own = choose(change, "更換本局我方配置", [
       ["選擇配置", -1],
-      ...m.home.flatMap((v, i) => (m.banHome.includes(i) ? [] : [[v, i]])),
+      ...selectableSlots(m, "home").map((i) => [slotLabel(m, "home", i), i]),
     ]);
     const rival = choose(change, "本局對手上場", [
       ["未知／未記", -1],
@@ -1782,7 +1817,9 @@ function drawMatches() {
     }
     function showCurrent() {
       const i = Number(own.value);
-      actual.textContent = m.home[i] ? i + 1 + " 號｜" + m.home[i] : "尚未選擇";
+      actual.textContent = m.home[i]
+        ? i + 1 + " 號｜" + slotLabel(m, "home", i)
+        : "尚未選擇";
     }
     showCurrent();
     const lastRound = m.rounds.at(-1);

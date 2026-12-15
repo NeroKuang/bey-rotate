@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
+import { bladeNames, productAliases } from "@/lib/catalog/field-tw";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -64,6 +65,7 @@ export async function GET() {
         name,
         aliases,
         english,
+        productAliases.get(key),
         p.abbr === "R" && slot === "bit" ? "Rush" : "",
         p.abbr,
       ]
@@ -75,7 +77,7 @@ export async function GET() {
     version: 0,
     state: { builds: [], records: [], selected: "" },
   };
-  const data = JSON.stringify({ account, parts, book }).replaceAll(
+  const data = JSON.stringify({ account, parts, book, bladeNames }).replaceAll(
     "<",
     "\\u003c",
   );
